@@ -57,7 +57,7 @@ flowchart LR
         subgraph ORQ["CEOOrchestrator · create_agent"]
             MW["Middlewares<br/>dynamic_prompt (RAG) · Retry · Fallback<br/>ToolCallLimit · Summarization · HITL"]
         end
-        ORQ --> T["18 herramientas<br/>args_schema Pydantic"]
+        ORQ --> T["18 herramientas núcleo<br/>+ 23 de negocio precargadas<br/>args_schema Pydantic"]
         T --> RAG[("RAG<br/>InMemoryVectorStore")]
         ORQ <--> EV["Event bus<br/>WebSocket"]
         EV --> UI["Oficina 3D · /consola"]
@@ -77,7 +77,7 @@ Detalle completo, con diagramas de secuencia, modelo de datos, despliegue y mode
 | Requisito (Ruta A) | Implementación | Archivo |
 |---|---|---|
 | `init_chat_model` | Gemini 3.5 Flash; respaldo Flash-Lite | `src/agents/ceo_orchestrator.py` · `_build_model` |
-| `create_agent` | Grafo con 18 herramientas y 6 middlewares | `CEOOrchestrator._build_agent` |
+| `create_agent` | Grafo con 41 herramientas (18 núcleo + 23 de negocio) y 6 middlewares | `CEOOrchestrator._build_agent` |
 | `HumanInTheLoopMiddleware` | Interrumpe correo, WhatsApp a terceros e Instagram | `HITL_TOOLS` · `src/agents/approvals.py` |
 | `RecursiveCharacterTextSplitter` | Chunks de 700/120 por sección con URL de origen | `src/rag/vector_store.py` |
 | `langchain_core.vectorstores` | `InMemoryVectorStore` + `gemini-embedding-001` (caché en disco) | `src/rag/vector_store.py` |
@@ -100,6 +100,24 @@ Detalle completo, con diagramas de secuencia, modelo de datos, despliegue y mode
 | **Daniel** · Oficina 3D | `add_office_floor_and_elevator` · `hire_specialized_agent` · `hire_department_team` · `update_office_environment` | — |
 | Oficina | `summon_agent_to_ceo` · `send_agents_to_work` · `show_agent_screen` · `send_office_photo` | — |
 | Auto-extensión | `request_new_capability` → `CREAR <ID>` → herramienta nueva cargada en caliente | Dueño + inspección AST |
+| Negocio (precargadas) | 23 calculadoras y validadores en `src/tools/generated/` (ver abajo) | Inspección AST al arrancar |
+
+### Herramientas de negocio precargadas
+
+Viven en `src/tools/generated/`, la misma carpeta donde la auto-extensión escribe lo que construye en vivo, y siguen su mismo contrato: solo imports de la lista blanca, `args_schema` Pydantic, `try/except` con `ERROR_HERRAMIENTA` y sin acceso a archivos, red ni sistema. Al arrancar, `load_generated_tools` las vuelve a inspeccionar con el AST antes de cargarlas.
+
+| Área | Herramientas |
+|---|---|
+| Logística | `calcular_cajas_por_pallet` · `calcular_pallets_para_despacho` · `calcular_peso_volumetrico` · `calcular_costo_flete` |
+| Inventario | `calcular_punto_de_reorden` · `calcular_lote_economico` · `calcular_cobertura_inventario` · `calcular_rotacion_inventario` |
+| Calidad y datos maestros | `calcular_vida_util_restante` · `validar_codigo_ean13` |
+| Clientes | `validar_nit_colombia` (dígito de verificación DIAN) · `calcular_dias_de_cartera` |
+| Finanzas | `calcular_iva_colombia` · `calcular_margen_y_precio` · `calcular_cuota_credito` |
+| Comercial | `calcular_precio_sugerido_publico` · `calcular_descuento_por_volumen` · `calcular_comision_vendedor` · `proyectar_ventas` |
+| Marketing | `calcular_roi_campana` · `calcular_alcance_pauta_digital` |
+| Operaciones | `contar_dias_habiles_colombia` (festivos con Ley Emiliani y Semana Santa) · `calcular_capacidad_produccion` |
+
+Son cálculos sobre los datos que da el usuario: no consultan el ERP ni tarifas reales, y cuando un valor es un supuesto (escala de descuentos, márgenes del canal) la respuesta lo dice.
 
 Además: **notas de voz** (Gemini transcribe; el agente responde también con audio en voz es-CO), memoria de largo plazo con `SummarizationMiddleware` y observabilidad en vivo (terminal, `/consola`, oficina 3D).
 
@@ -179,7 +197,7 @@ curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
 uv run pytest -v
 ```
 
-Las **20 pruebas** usan un modelo de chat guionado (incluye llamadas a herramientas), por lo que son deterministas y no consumen cuota. Cubren: elección de herramienta y uso de su resultado, memoria por hilo, errores de herramienta informados con cortesía, HITL (aprobación, rechazo, aprobación desde WhatsApp), validación Pydantic, modo contingencia, webhook (verificación, deduplicación, firma inválida), apagado bloqueado desde el túnel e inspección de seguridad de la auto-extensión.
+Las **49 pruebas** usan un modelo de chat guionado (incluye llamadas a herramientas), por lo que son deterministas y no consumen cuota. Cubren: elección de herramienta y uso de su resultado, memoria por hilo, errores de herramienta informados con cortesía, HITL (aprobación, rechazo, aprobación desde WhatsApp), validación Pydantic, modo contingencia, webhook (verificación, deduplicación, firma inválida), apagado bloqueado desde el túnel, inspección de seguridad de la auto-extensión y las herramientas de negocio (cada archivo pasa la inspección; NIT, EAN-13, festivos y pallets con valores conocidos).
 
 **Medido en producción** (Gemini 3.5 Flash, WhatsApp real): respuestas directas en 2–5 s; con consulta RAG, 5–9 s; flujo HITL completo, de la solicitud a la confirmación, en menos de 1 minuto incluyendo la decisión humana.
 
@@ -199,7 +217,7 @@ src/
 │   ├── approvals.py            Pausas HITL con código corto
 │   └── self_extend.py          Auto-extensión: constructor, inspección AST, carga en caliente
 ├── channels/                   WhatsApp, Telegram, voz, entrega, vigía del webhook
-├── tools/                      Herramientas por agente (+ generated/ aprendidas)
+├── tools/                      Herramientas por agente (+ generated/: 23 de negocio y las aprendidas en vivo)
 ├── rag/vector_store.py         Splitter + vector store + embeddings con caché
 ├── analytics/                  Registro de turnos y t-SNE en vivo
 ├── observability.py            Logs de terminal y traza para /consola
