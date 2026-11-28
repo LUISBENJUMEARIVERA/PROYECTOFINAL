@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     # Modelo que escribe herramientas nuevas (auto-extensión). Si `claude` (Claude Code CLI) está
     # instalado, se usa Claude en su lugar.
     builder_model: str = "google_genai:gemini-3.8-flash"
+    # Generación de imágenes (Nano Banana / Gemini Image): ~8 s por imagen.
+    image_model: str = "gemini-3.1-flash-image"
 
     # --- Persistencia (PostgresSaver + registro de conversaciones) ----------
     database_url: str = ""

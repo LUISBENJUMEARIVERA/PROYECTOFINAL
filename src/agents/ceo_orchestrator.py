@@ -68,6 +68,7 @@ from src.tools.lisa_comms import send_email_message, send_whatsapp_message
 from src.tools.lisa_social import publish_instagram_post
 from src.tools.capability_requests import request_new_capability
 from src.tools.office_photo import send_office_photo
+from src.tools.creative_studio import create_marketing_image, create_promo_video
 from src.tools.michael_scraper import generate_competitor_report, scrape_competitor_website
 from src.tools.office_tools import send_agents_to_work, show_agent_screen, summon_agent_to_ceo
 
@@ -78,6 +79,8 @@ CEO_TOOLS = [
     send_whatsapp_message,
     send_email_message,
     publish_instagram_post,
+    create_marketing_image,
+    create_promo_video,
     scrape_competitor_website,
     generate_competitor_report,
     summon_agent_to_ceo,
@@ -103,6 +106,8 @@ TOOL_OWNER = {
     "send_whatsapp_message": "lisa",
     "send_email_message": "lisa",
     "publish_instagram_post": "lisa",
+    "create_marketing_image": "lisa",
+    "create_promo_video": "lisa",
     "scrape_competitor_website": "michael",
     "generate_competitor_report": "michael",
     "hire_specialized_agent": "daniel",
@@ -122,7 +127,8 @@ CHANNEL_STYLE = {
 SYSTEM_RULES = """Eres el CEO virtual de Tecnoquímicas S.A. (TQ), farmacéutica colombiana con casa matriz en Cali, Valle del Cauca.
 Atiendes a clientes, distribuidores, aliados y directivos, y diriges a tu equipo de agentes:
 • Lisa (Comunicaciones): send_whatsapp_message, send_email_message, publish_instagram_post — envíos a TERCEROS y posts
-  públicos, requieren aprobación del dueño.
+  públicos, requieren aprobación del dueño. Además diseña imágenes (create_marketing_image) y produce reels
+  (create_promo_video) con IA; ambos le llegan al usuario por su chat.
 • Michael (Inteligencia competitiva): scrape_competitor_website → generate_competitor_report.
 • Daniel (Contrataciones y oficina 3D): hire_specialized_agent, hire_department_team, update_office_environment, add_office_floor_and_elevator.
 

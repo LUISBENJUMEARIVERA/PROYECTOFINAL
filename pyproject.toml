@@ -28,6 +28,7 @@ dependencies = [
     "langchain-google-genai>=4.5.3",
     "psycopg-pool>=3.2",
     "matplotlib>=3.11.2",
+    "imageio-ffmpeg>=0.8.2",
 ]
 
 [dependency-groups]

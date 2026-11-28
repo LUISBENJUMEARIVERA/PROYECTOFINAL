@@ -126,6 +126,35 @@ def send_image(to: str, image: bytes, caption: str = "", mime_type: str = "image
     return record
 
 
+def send_video(to: str, video: bytes, caption: str = "") -> dict[str, Any]:
+    """Sube un MP4 (máx. 16 MB en WhatsApp) y lo envía con pie de video."""
+    record: dict[str, Any] = {"to": to, "body": f"[video] {caption}", "status": "sent_simulated"}
+    if not settings.whatsapp_live:
+        return record
+    try:
+        up = httpx.post(
+            _graph_url("media"),
+            headers={"Authorization": f"Bearer {settings.whatsapp_api_token}"},
+            data={"messaging_product": "whatsapp", "type": "video/mp4"},
+            files={"file": ("reel.mp4", video, "video/mp4")},
+            timeout=90,
+        )
+        up.raise_for_status()
+        resp = httpx.post(
+            _graph_url("messages"),
+            headers=_headers(),
+            json={"messaging_product": "whatsapp", "to": normalize_phone(to), "type": "video",
+                  "video": {"id": up.json()["id"], "caption": caption[:1000]}},
+            timeout=20,
+        )
+        resp.raise_for_status()
+        record["status"] = "sent_live"
+    except Exception as exc:  # noqa: BLE001
+        record["status"] = "error"
+        record["error"] = str(exc)[:200]
+    return record
+
+
 def send_audio(to: str, audio: bytes, mime_type: str = "audio/mpeg") -> dict[str, Any]:
     """Sube un audio a Meta y lo envía (la respuesta hablada del CEO)."""
     record: dict[str, Any] = {"to": to, "body": "[nota de voz]", "status": "sent_simulated"}

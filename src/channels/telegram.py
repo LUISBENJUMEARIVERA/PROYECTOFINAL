@@ -66,6 +66,21 @@ def send_photo(chat_id: str, image: bytes, caption: str = "") -> dict[str, Any]:
         return {"status": "error", "error": str(exc)}
 
 
+def send_video(chat_id: str, video: bytes, caption: str = "") -> dict[str, Any]:
+    if not settings.telegram_live:
+        return {"status": "sent_simulated"}
+    try:
+        resp = httpx.post(
+            _API.format(token=settings.telegram_bot_token, method="sendVideo"),
+            data={"chat_id": chat_id, "caption": caption[:1000], "supports_streaming": "true"},
+            files={"video": ("reel.mp4", video, "video/mp4")},
+            timeout=120,
+        )
+        return {"status": "sent_live" if resp.json().get("ok") else "error", "error": resp.text[:200]}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error": str(exc)}
+
+
 def send_typing(chat_id: str) -> None:
     if not settings.telegram_live:
         return
