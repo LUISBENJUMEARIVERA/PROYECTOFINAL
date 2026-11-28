@@ -145,14 +145,23 @@ def _strip_fences(text: str) -> str:
 
 def _write_with_builder(prompt: str) -> tuple[str, str]:
     """Devuelve (código, nombre_del_constructor). Claude Code si está instalado; si no, Gemini."""
-    claude = shutil.which("claude")
-    if claude:
-        proc = subprocess.run(  # noqa: S603 — prompt controlado, sin herramientas de shell
-            [claude, "-p", prompt, "--output-format", "text", "--allowedTools", ""],
-            capture_output=True, text=True, encoding="utf-8", timeout=240,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return _strip_fences(proc.stdout), "Claude Code"
+    claude = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude.exe")
+    if Path(claude).exists():
+        try:
+            # Claude Code en modo no interactivo: puede LEER el repo para imitar el estilo de las herramientas
+            # existentes, pero no puede editar archivos ni ejecutar comandos (eso lo hace este módulo tras inspeccionar).
+            proc = subprocess.run(  # noqa: S603
+                [claude, "-p", "--output-format", "text",
+                 "--allowedTools", "Read,Glob,Grep",
+                 "--disallowedTools", "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Task"],
+                input=prompt + "\n\nPuedes leer src/tools/ para imitar el estilo. Devuelve SOLO el código final.",
+                capture_output=True, text=True, encoding="utf-8", timeout=300, cwd=str(ROOT_DIR),
+            )
+            if proc.returncode == 0 and "@tool" in proc.stdout:
+                return _strip_fences(proc.stdout), "Claude Code"
+            log_warn(f"Claude Code no disponible ({(proc.stdout or proc.stderr).strip()[:80]}); uso Gemini.")
+        except Exception as exc:  # noqa: BLE001
+            log_warn(f"Claude Code falló ({type(exc).__name__}); uso Gemini.")
     from langchain.chat_models import init_chat_model
 
     llm = init_chat_model(settings.builder_model, google_api_key=settings.google_key, temperature=0.1, timeout=120)
