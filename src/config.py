@@ -47,6 +47,9 @@ class Settings(BaseSettings):
     # Número del dueño humano: recibe las aprobaciones Human-in-the-Loop.
     owner_whatsapp_number: str = ""
 
+    # --- Instagram (Lisa publica posts; usa el mismo token de Meta) ---------
+    instagram_account_id: str = ""
+
     # --- Telegram (canal de respaldo, long polling: no requiere URL pública) -
     telegram_bot_token: str = ""
     owner_telegram_chat_id: str = ""

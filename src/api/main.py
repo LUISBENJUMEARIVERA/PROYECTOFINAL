@@ -13,6 +13,7 @@ Endpoints principales
 
 import asyncio
 import os
+import re
 import threading
 from contextlib import asynccontextmanager
 
@@ -46,6 +47,7 @@ def _status() -> dict:
         "whatsapp": "LIVE (Meta Cloud API)" if settings.whatsapp_live else "SIMULACIÓN",
         "whatsapp_signature_check": bool(settings.whatsapp_app_secret),
         "telegram": f"LIVE @{telegram_poller.bot_username}" if telegram_poller.bot_username else "apagado",
+        "instagram": f"@{settings.instagram_account_id}" if settings.instagram_account_id else "apagado",
         "owner_channels": [c for c, v in (("whatsapp", settings.owner_whatsapp_number), ("telegram", settings.owner_telegram_chat_id)) if v],
         "pending_approvals": len(approvals),
     }
@@ -92,6 +94,17 @@ async def serve_frontend():
 @app.get("/consola", include_in_schema=False)
 async def serve_console():
     return FileResponse(FRONTEND / "consola.html")
+
+
+@app.get("/media/{name}", include_in_schema=False)
+async def serve_media(name: str):
+    """Imágenes que Lisa genera para Instagram (Meta las descarga por el túnel público)."""
+    if not re.fullmatch(r"[a-f0-9]{12}\.jpg", name):
+        raise HTTPException(status_code=404)
+    path = settings.runtime_dir / "media" / name
+    if not path.exists():
+        raise HTTPException(status_code=404)
+    return FileResponse(path, media_type="image/jpeg")
 
 
 @app.get("/health")

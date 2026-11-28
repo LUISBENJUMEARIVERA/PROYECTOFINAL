@@ -124,6 +124,16 @@ class AddFloorInput(BaseModel):
     floor_name: str = Field(default="Piso 2 — Nuevo Departamento", description="Nombre del nuevo piso a construir.")
 
 
+class InstagramPostInput(BaseModel):
+    headline: str = Field(..., min_length=3, max_length=90, description="Titular corto para la imagen del post (máx. ~12 palabras).")
+    caption: str = Field(..., min_length=10, max_length=1900, description="Texto del post con emojis moderados y 3–5 hashtags.")
+    image_url: str = Field(
+        default="",
+        pattern=r"^(https://\S+)?$",
+        description="URL pública HTTPS de una imagen JPG. Déjalo vacío para que Lisa diseñe una tarjeta con el titular.",
+    )
+
+
 class OfficeAgentInput(BaseModel):
     agent_name: Literal["lisa", "michael", "daniel"] = Field(
         ...,

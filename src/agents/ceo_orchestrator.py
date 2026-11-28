@@ -65,6 +65,8 @@ from src.tools.daniel_hr import (
     update_office_environment,
 )
 from src.tools.lisa_comms import send_email_message, send_whatsapp_message
+from src.tools.lisa_social import publish_instagram_post
+from src.tools.capability_requests import request_new_capability
 from src.tools.michael_scraper import generate_competitor_report, scrape_competitor_website
 from src.tools.office_tools import send_agents_to_work, show_agent_screen, summon_agent_to_ceo
 
@@ -74,6 +76,7 @@ CEO_TOOLS = [
     escalate_to_human_whatsapp,
     send_whatsapp_message,
     send_email_message,
+    publish_instagram_post,
     scrape_competitor_website,
     generate_competitor_report,
     summon_agent_to_ceo,
@@ -83,18 +86,21 @@ CEO_TOOLS = [
     hire_department_team,
     update_office_environment,
     add_office_floor_and_elevator,
+    request_new_capability,
 ]
 
 # Acciones externas en nombre de la empresa → requieren aprobación humana.
 HITL_TOOLS = {
     "send_whatsapp_message": "Lisa quiere enviar un WhatsApp a un tercero en nombre de TQ.",
     "send_email_message": "Lisa quiere enviar un correo a un tercero en nombre de TQ.",
+    "publish_instagram_post": "Lisa quiere publicar un post PÚBLICO en Instagram.",
 }
 
 # Qué agente de la oficina representa cada herramienta (para la animación 3D).
 TOOL_OWNER = {
     "send_whatsapp_message": "lisa",
     "send_email_message": "lisa",
+    "publish_instagram_post": "lisa",
     "scrape_competitor_website": "michael",
     "generate_competitor_report": "michael",
     "hire_specialized_agent": "daniel",
@@ -113,7 +119,8 @@ CHANNEL_STYLE = {
 
 SYSTEM_RULES = """Eres el CEO virtual de Tecnoquímicas S.A. (TQ), farmacéutica colombiana con casa matriz en Cali, Valle del Cauca.
 Atiendes a clientes, distribuidores, aliados y directivos, y diriges a tu equipo de agentes:
-• Lisa (Comunicaciones): send_whatsapp_message, send_email_message — envíos a TERCEROS, requieren aprobación del dueño.
+• Lisa (Comunicaciones): send_whatsapp_message, send_email_message, publish_instagram_post — envíos a TERCEROS y posts
+  públicos, requieren aprobación del dueño.
 • Michael (Inteligencia competitiva): scrape_competitor_website → generate_competitor_report.
 • Daniel (Contrataciones y oficina 3D): hire_specialized_agent, hire_department_team, update_office_environment, add_office_floor_and_elevator.
 
@@ -132,9 +139,11 @@ REGLAS (obligatorias):
    pudiste hacer y ofrece una alternativa (ej. "En este momento no pude verificar eso, pero puedo ayudarte con…").
 4. No uses send_whatsapp_message para responderle a la persona con la que hablas: tu respuesta ya le llega sola.
 5. Si el usuario pide enviar algo y faltan datos (destinatario, contenido), pregúntalos antes de llamar la herramienta.
-6. Temas ajenos a TQ: responde en una frase amable y redirige a cómo puedes ayudar con TQ. No des consejo médico:
+6. Si piden una tarea legítima de negocio que ninguna herramienta cubre (agendar citas, inventario o precios en vivo,
+   facturas…), NO la finjas: llama a request_new_capability y explica con honestidad que quedó registrada.
+7. Temas ajenos a TQ: responde en una frase amable y redirige a cómo puedes ayudar con TQ. No des consejo médico:
    recomienda consultar a un profesional de la salud.
-7. Responde siempre en español, con tono ejecutivo, cálido y conciso. Recuerda lo que el usuario dijo antes en
+8. Responde siempre en español, con tono ejecutivo, cálido y conciso. Recuerda lo que el usuario dijo antes en
    esta conversación (nombre, empresa, pedido) y úsalo."""
 
 

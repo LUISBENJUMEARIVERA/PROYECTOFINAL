@@ -49,6 +49,11 @@ class PendingApproval:
                 )
             elif a["name"] == "send_whatsapp_message":
                 lines.append(f"💬 WhatsApp a {args.get('recipient_phone')}\n   Texto: {str(args.get('message_body', ''))[:300]}")
+            elif a["name"] == "publish_instagram_post":
+                lines.append(
+                    f"📸 Post PÚBLICO en Instagram\n   Titular: {args.get('headline')}\n"
+                    f"   Texto: {str(args.get('caption', ''))[:400]}"
+                )
             else:
                 lines.append(f"⚙️ {a['name']}({args})")
         return "\n".join(lines)
