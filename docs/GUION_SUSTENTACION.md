@@ -85,6 +85,12 @@ Pídele al profesor que escriba desde su celular. Si prefiere improvisar, mejor.
 
 ---
 
+### Momentos "wow" opcionales (si sobra tiempo, o para abrir)
+- **Nota de voz** al bot: *"CEO, preséntate y cuéntame qué marcas tiene Tecnoquímicas"* → responde con voz. En la terminal: `🎤 Nota de voz transcrita por Gemini`.
+- *"Daniel, construye un segundo piso para el departamento de marketing y mándame una foto"* → el piso aparece en la oficina 3D y llega la foto al WhatsApp.
+- **Auto-extensión (lánzala temprano, tarda ~1,5–2 min):** el profesor pide algo que el bot no sabe hacer (*"¿cuántas cajas de 30×20×15 caben en un pallet?"*). Llega a Telegram `CREAR ID`, lo respondes y sigues con la demo. Cuando llegue *"🆕 Acabo de aprender una nueva habilidad"*, muestra el archivo nuevo en `src/tools/generated/` y explica las dos cerraduras: aprobación del dueño + inspección AST.
+- **Correo real al profesor:** pídele su correo; Lisa lo redacta, lo apruebas en Telegram y le llega en vivo.
+
 ## Plan B (no improvisar: ya está listo)
 
 | Falla | Qué hacer |
@@ -116,3 +122,5 @@ Pídele al profesor que escriba desde su celular. Si prefiere improvisar, mejor.
 14. **¿Qué pasa si el usuario manda dos mensajes seguidos?** Un lock por `thread_id` los procesa en orden y Meta no recibe timeouts porque el webhook ya respondió 200.
 15. **¿Cómo protegen datos personales?** Los secretos están en `.env` (fuera de Git), los logs muestran solo los últimos 4 dígitos y la tabla de analítica guarda un hash del usuario, no el número.
 16. **¿Por qué Telegram si la ruta pide WhatsApp?** WhatsApp es el canal principal; Telegram es redundancia operativa (no necesita túnel) con el mismo agente y la misma lógica de aprobaciones.
+17. **¿El bot puede modificar su propio código? ¿No es peligroso?** Solo cuando el dueño lo autoriza (`CREAR <ID>`), y el código generado pasa una inspección AST con lista blanca de imports, sin archivos, procesos ni `eval`, antes de cargarse. Si falla, no se carga y el constructor reintenta con la lista de errores. Es un *human-in-the-loop* aplicado al desarrollo, no solo a las acciones.
+18. **¿Cómo entiende audios?** Gemini es multimodal: recibe los bytes de la nota de voz (OGG/Opus) y devuelve la transcripción. El agente procesa ese texto con el mismo grafo, y la respuesta se sintetiza con edge-tts y se envía como audio.

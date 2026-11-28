@@ -101,6 +101,17 @@ El webhook valida la firma `X-Hub-Signature-256`, descarta mensajes duplicados, 
 
 Si solo hay una aprobación pendiente, el dueño puede responder simplemente `sí` o `no`.
 
+## Capacidades avanzadas
+
+| Capacidad | Cómo se usa | Control |
+|---|---|---|
+| **Notas de voz** (WhatsApp) | Envía un audio. Gemini lo transcribe, el agente responde por escrito **y con nota de voz** (voz colombiana, edge-tts) | — |
+| **Foto en vivo de la oficina 3D** | "Mándame una foto de lo que estás haciendo" → `send_office_photo` captura el cuadro actual de Three.js y lo envía como imagen | Requiere la pestaña de la oficina abierta |
+| **Correo real** | `send_email_message` por SMTP (Gmail con contraseña de aplicación) | HITL: el dueño aprueba en Telegram |
+| **Publicar en Instagram** | "Lisa, publica un post sobre…" → `publish_instagram_post` diseña una tarjeta 1080×1080 y publica con Instagram Graph API | HITL + nota de demo académica añadida por código |
+| **Oficina 3D** | Daniel construye pisos con ascensor, contrata agentes, cambia materiales | — |
+| **Auto-extensión** | Si piden algo que ninguna herramienta cubre, `request_new_capability` avisa al dueño. Este responde `CREAR <ID>` y **Claude Code** (o Gemini como respaldo) escribe una herramienta LangChain nueva, que pasa una inspección AST y se carga en caliente; luego se re-ejecuta la petición original | Solo el dueño activa; lista blanca de imports; sin archivos, procesos ni `eval` |
+
 ## Endpoints
 
 | Método | Ruta | Descripción |

@@ -164,9 +164,15 @@ Figuras completas (PCA vs t-SNE, silhouette por k, mapas por canal y por resulta
 
 ---
 
-## 7. Pruebas
+## 7. Capacidades avanzadas añadidas en la productización
 
-- **Pruebas automatizadas** (`tests/`, pytest: `uv run pytest -v`): **19 pruebas, todas en verde**. Usan un modelo de chat falso con respuestas guionadas (incluidas llamadas a herramientas), así son deterministas y no dependen de la red. Cubren: el LLM elige la herramienta RAG y responde con su resultado; memoria por `thread_id`; error de herramienta (URL interna bloqueada por la protección SSRF) informado con cortesía; HITL que pausa un correo hasta que el dueño aprueba, rechazo que nunca ejecuta la herramienta, y aprobación del dueño desde WhatsApp con entrega al usuario original; parser de decisiones del dueño; esquemas Pydantic que rechazan argumentos mal formados; modo contingencia sin LLM; webhook de WhatsApp (verificación, deduplicación, firma HMAC inválida → 401); y apagado bloqueado desde el túnel.
+- **Multimodal por WhatsApp.** Las notas de voz se descargan de la Graph API, Gemini las transcribe (audio nativo) y el agente responde en texto y con una nota de voz sintetizada (edge-tts, voz es-CO). La herramienta `send_office_photo` captura en vivo la escena Three.js de la oficina 3D (evento WebSocket → `canvas.toDataURL` → `POST /api/office/snapshot`) y la envía como imagen.
+- **Acciones externas reales bajo control humano.** Correo por SMTP (Gmail) y publicación en Instagram (Graph API · Content Publishing, con imagen generada y servida por el túnel). Ambas están en `HITL_TOOLS`, así que ninguna se ejecuta sin la aprobación del dueño en Telegram. Las herramientas informan explícitamente cuando un envío es simulado, para que el agente nunca afirme haber hecho algo que no hizo.
+- **Auto-extensión con humano en el ciclo.** Cuando un usuario pide algo que ninguna herramienta cubre, el agente no improvisa: llama `request_new_capability`, que registra la solicitud y avisa al dueño. Con `CREAR <ID>`, un modelo constructor (Claude Code en modo no interactivo con solo lectura del repositorio; Gemini como respaldo) escribe una herramienta LangChain bajo un contrato estricto. Antes de cargarse pasa una **inspección AST** (lista blanca de imports; prohibidos `open`, `eval`, `exec`, `__import__`, atributos dunder, `os`, `subprocess`, `socket`) y una validación de importación y esquema. Después el grafo se reconstruye sin reiniciar (la memoria persiste en PostgresSaver) y se re-ejecuta la petición original. En la prueba, el primer intento de Claude fue rechazado por la inspección (`__name__`) y el segundo se aceptó: la herramienta `calcular_cajas_por_pallet`, de 154 líneas.
+
+## 8. Pruebas
+
+- **Pruebas automatizadas** (`tests/`, pytest: `uv run pytest -v`): **20 pruebas, todas en verde**. Usan un modelo de chat falso con respuestas guionadas (incluidas llamadas a herramientas), así son deterministas y no dependen de la red. Cubren: el LLM elige la herramienta RAG y responde con su resultado; memoria por `thread_id`; error de herramienta (URL interna bloqueada por la protección SSRF) informado con cortesía; HITL que pausa un correo hasta que el dueño aprueba, rechazo que nunca ejecuta la herramienta, y aprobación del dueño desde WhatsApp con entrega al usuario original; parser de decisiones del dueño; esquemas Pydantic que rechazan argumentos mal formados; modo contingencia sin LLM; webhook de WhatsApp (verificación, deduplicación, firma HMAC inválida → 401); apagado bloqueado desde el túnel; e inspección de seguridad de la auto-extensión, que bloquea `os`, `subprocess`, `open`, `eval` y el acceso dunder.
 - **Prueba de humo con Gemini real** (27/11/2026), por el canal `whatsapp`:
 
 | Mensaje | Resultado observado |
@@ -181,7 +187,7 @@ En esa prueba detectamos que el modelo afirmó "todos los productos tienen regis
 
 ---
 
-## 8. Limitaciones y trabajo futuro
+## 9. Limitaciones y trabajo futuro
 
 - **Base de conocimiento estática y pequeña** (~65 KB, 127 fragmentos tras el enriquecimiento). En producción debería reindexarse con un scraping programado y un vector store persistente (pgvector en la misma base de Neon).
 - **Estado de aprobaciones en memoria.** `ApprovalStore` vive en el proceso: el interrupt sobrevive en Postgres, pero el código corto se pierde si el servidor reinicia. El siguiente paso es persistir la tabla de aprobaciones.
