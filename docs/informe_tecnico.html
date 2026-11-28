@@ -12,6 +12,7 @@ code{font-family:Consolas,monospace;font-size:8.9pt;background:#f1f5f9;padding:0
 .toc{page-break-after:always}.toc li{margin:6px 0;font-size:11.5pt}.toc a{color:#1e293b;text-decoration:none}
 .fig{text-align:center;page-break-inside:avoid} h2[id^='4-']{page-break-before:always}.fig svg{width:100%;height:auto;max-height:225mm}
 .cap{font-size:9pt;color:#64748b;font-style:italic}
+img{max-width:100%;height:auto;display:block;margin:10px auto;page-break-inside:avoid}
 </style></head><body>
 <section class='cover'><div class='sub'>Maestría · Módulo 3 — Productización, Despliegue Avanzado y Sistemas Agénticos</div>
 <h1>CEO Virtual Multi-Agente de Tecnoquímicas S.A.</h1>
@@ -466,13 +467,80 @@ code{font-family:Consolas,monospace;font-size:8.9pt;background:#f1f5f9;padding:0
 </ul>
 <hr />
 <h2 id="6-analisis-t-sne-de-conversaciones-ruta-transversal-a">6. Análisis t-SNE de conversaciones (Ruta transversal A)</h2>
-<!-- TSNE_RESULTADOS -->
-
-<p>Cada turno procesado por la API se registra en la tabla <code>conversation_turns</code> (y en <code>data/conversations_log.jsonl</code>) con el canal, el mensaje, la respuesta, las herramientas usadas, el resultado (<code>outcome</code>) y la latencia. El notebook <code>notebooks/analisis_tsne_conversaciones.ipynb</code> vectoriza los mensajes con <code>gemini-embedding-001</code>, reduce la dimensión con PCA y t-SNE, agrupa con KMeans (k elegido por silhouette) y nombra cada clúster con sus términos TF-IDF. Los resultados, las figuras y las conclusiones están en <code>docs/tsne/RESULTADOS.md</code> y en <code>docs/tsne/</code>.</p>
+<p><strong>Registro.</strong> Cada turno procesado por la API se guarda en la tabla <code>conversation_turns</code> de PostgreSQL (y en <code>data/conversations_log.jsonl</code>) con el canal, el mensaje, la respuesta, las herramientas que decidió el LLM, el resultado (<code>outcome</code>: <code>answered_with_tools</code>, <code>escalated</code>, <code>hitl_pending</code>, <code>tool_error</code>, <code>degraded</code>…) y la latencia. El usuario se seudonimiza con un hash.</p>
+<p><strong>Dataset.</strong> 81 mensajes de usuario en 16 conversaciones (WhatsApp 28 · Telegram 27 · web 26), generados con <code>scripts/seed_conversations.py</code>. Cada mensaje pasó por el <strong>agente real</strong> (Gemini 3.5 Flash, RAG, HITL), no por un mock.</p>
+<p><strong>Método</strong> (<code>notebooks/analisis_tsne_conversaciones.ipynb</code>, ejecutado): embeddings de <code>gemini-embedding-001</code> (tarea CLUSTERING) → PCA de 50 componentes, que retiene el 91,7 % de la varianza (con 2 componentes solo el 20,2 %, de ahí la necesidad de t-SNE) → t-SNE en 2D con perplexity 9, estable entre 4,5 y 13,5 → KMeans sobre los embeddings, con k elegido por silhouette (coseno): <strong>k = 11, silhouette = 0,282</strong>.</p>
+<p><img alt="t-SNE de las conversaciones coloreado por clúster" src="tsne/03_tsne_clusters.png" /></p>
+<table>
+<thead>
+<tr>
+<th>Clúster</th>
+<th>Msgs</th>
+<th>Ejemplo</th>
+<th>Señal principal</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Envíos a terceros (HITL)</td>
+<td>8</td>
+<td>"Mándale un WhatsApp al +57… que su pedido sale mañana"</td>
+<td>80–100 % termina en <code>hitl_pending</code></td>
+</tr>
+<tr>
+<td>Quejas y reclamos</td>
+<td>12</td>
+<td>"Venía con el sello roto, quiero poner una queja"</td>
+<td>25 % escalado al dueño</td>
+</tr>
+<tr>
+<td>Salud y consejo médico</td>
+<td>5</td>
+<td>"Tengo fiebre y tos, ¿es covid?"</td>
+<td>40 % escalado; nunca da consejo médico</td>
+</tr>
+<tr>
+<td>Distribuidores y clientes</td>
+<td>7</td>
+<td>"Tengo una droguería en Palmira, ¿cómo les compro?"</td>
+<td>42,9 % "sin dato verificado"</td>
+</tr>
+<tr>
+<td>Marcas y portafolio (3 grupos)</td>
+<td>32</td>
+<td>"¿Tienen productos veterinarios?"</td>
+<td>Hasta 40 % "sin dato"</td>
+</tr>
+<tr>
+<td>Empresa: sedes, plantas e historia</td>
+<td>11</td>
+<td>"¿Cuánto han invertido en capacidad productiva?"</td>
+<td>Respondido desde el RAG</td>
+</tr>
+<tr>
+<td>Fuera de dominio y charla</td>
+<td>6</td>
+<td>"¿Quién ganó el partido del América?"</td>
+<td>Sin herramientas, ~4 s</td>
+</tr>
+</tbody>
+</table>
+<p>Global: latencia mediana 8,6 s (p90 19,1 s) · fallos de herramienta 3,7 % · respuestas "sin dato verificado" 21 % · escalados 17 %.</p>
+<p><strong>Conclusiones</strong>
+1. <strong>Sin etiquetas, el método recupera las intenciones de negocio.</strong> HITL, quejas, salud, distribuidores y fuera de dominio forman clústeres nítidos. El silhouette moderado (0,28) se explica por mensajes cortos que mezclan temas.
+2. <strong>El Human-in-the-Loop se activa donde debe:</strong> en el clúster de envíos a terceros, entre el 80 % y el 100 % de los turnos terminan pausados; en el resto, el 0 %.
+3. <strong>El cuello de botella es la base de conocimiento, no el modelo.</strong> El 21 % de las respuestas fue "no tengo ese dato verificado", concentrado en marcas: la página de marcas scrapeada en el Módulo 1 estaba vacía. El bot no inventó marcas, porque la regla anti-alucinación funcionó.
+4. <strong>Las fallas son externas y se manejan con cortesía:</strong> los 3 <code>tool_error</code> son sitios de la competencia que no respondieron, y en los tres el bot se disculpó y ofreció una alternativa.
+5. <strong>El canal no cambia la intención:</strong> WhatsApp, Telegram y web se mezclan en el mapa, y un mismo agente los atiende a todos.</p>
+<p><strong>Acciones derivadas del análisis (ciclo cerrado).</strong> El t-SNE no se quedó en un gráfico: se usó para mejorar el bot.
+- <strong>Base de conocimiento.</strong> <code>scripts/enrich_knowledge_base.py</code> scrapeó 15 páginas públicas más de tqconfiable.com. La base pasó de 8 a 23 secciones y de 27 a 127 fragmentos, y ahora incluye las marcas (MK, Winny, Content, Sal de Frutas Lua, Bonfiest, Noraver, Gastrofast…), cada una con su URL.
+- <strong>Latencia.</strong> Los picos de más de 30 s se debían a timeouts largos antes del modelo de respaldo. El timeout bajó de 40 a 20 s y los reintentos de 2 a 1.
+- <strong>Escalaciones.</strong> El 17 % de escalados incluía quejas leves. Se restringió la regla del prompt a lo grave (rumores legales o financieros, salud, prensa).</p>
+<p>Figuras completas (PCA vs t-SNE, silhouette por k, mapas por canal y por resultado, heatmap clúster × herramienta y latencias) en <code>docs/tsne/</code> y en <code>docs/tsne/analisis_tsne.html</code>.</p>
 <hr />
 <h2 id="7-pruebas">7. Pruebas</h2>
 <ul>
-<li><strong>Pruebas automatizadas</strong> (<code>tests/</code>, pytest: <code>uv run pytest -v</code>). Cubren el API, el webhook (verificación y firma), el flujo HITL (pausa, aprobación y rechazo) y el registro de conversaciones, con un modelo falso para no depender de la red.</li>
+<li><strong>Pruebas automatizadas</strong> (<code>tests/</code>, pytest: <code>uv run pytest -v</code>): <strong>19 pruebas, todas en verde</strong>. Usan un modelo de chat falso con respuestas guionadas (incluidas llamadas a herramientas), así son deterministas y no dependen de la red. Cubren: el LLM elige la herramienta RAG y responde con su resultado; memoria por <code>thread_id</code>; error de herramienta (URL interna bloqueada por la protección SSRF) informado con cortesía; HITL que pausa un correo hasta que el dueño aprueba, rechazo que nunca ejecuta la herramienta, y aprobación del dueño desde WhatsApp con entrega al usuario original; parser de decisiones del dueño; esquemas Pydantic que rechazan argumentos mal formados; modo contingencia sin LLM; webhook de WhatsApp (verificación, deduplicación, firma HMAC inválida → 401); y apagado bloqueado desde el túnel.</li>
 <li><strong>Prueba de humo con Gemini real</strong> (27/11/2026), por el canal <code>whatsapp</code>:</li>
 </ul>
 <table>
@@ -509,7 +577,7 @@ code{font-family:Consolas,monospace;font-size:8.9pt;background:#f1f5f9;padding:0
 <hr />
 <h2 id="8-limitaciones-y-trabajo-futuro">8. Limitaciones y trabajo futuro</h2>
 <ul>
-<li><strong>Base de conocimiento estática y pequeña</strong> (~15 KB, 27 fragmentos). En producción debería reindexarse con un scraping programado y un vector store persistente (pgvector en la misma base de Neon).</li>
+<li><strong>Base de conocimiento estática y pequeña</strong> (~65 KB, 127 fragmentos tras el enriquecimiento). En producción debería reindexarse con un scraping programado y un vector store persistente (pgvector en la misma base de Neon).</li>
 <li><strong>Estado de aprobaciones en memoria.</strong> <code>ApprovalStore</code> vive en el proceso: el interrupt sobrevive en Postgres, pero el código corto se pierde si el servidor reinicia. El siguiente paso es persistir la tabla de aprobaciones.</li>
 <li><strong>Despliegue local + túnel.</strong> Funciona para la demostración. Para producción hay <code>Dockerfile</code>, apto para Cloud Run con URL HTTPS fija, sin túnel.</li>
 <li><strong>Solo texto.</strong> Las notas de voz e imágenes reciben una respuesta amable. Se podría transcribir audio con Gemini.</li>

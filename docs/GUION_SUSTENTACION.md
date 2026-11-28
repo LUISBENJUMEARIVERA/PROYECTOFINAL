@@ -33,7 +33,7 @@ Ten abiertos en pestañas, sin mostrarlos todavía: VS Code con `src/agents/ceo_
 - Mostrar `src/schemas.py`: `SendEmailInput` con el `pattern` del correo. "El modelo está obligado a producir este JSON."
 
 ### 1:30 – 2:30 · Arranque "tras bambalinas"
-- Señalar el banner de la terminal: modelo, `memory PostgresSaver`, `rag_chunks 27`, `embeddings gemini-embedding-001`, `whatsapp LIVE`, `telegram LIVE`.
+- Señalar el banner de la terminal: modelo, `memory PostgresSaver`, `rag_chunks 127`, `embeddings gemini-embedding-001`, `whatsapp LIVE`, `telegram LIVE`.
 - Abrir `/health`. "Cada componente reporta su estado; si algo falta, arranca en simulación en vez de caerse."
 
 ### 2:30 – 10:30 · Prueba de fuego: el profesor escribe (5 mensajes sugeridos)

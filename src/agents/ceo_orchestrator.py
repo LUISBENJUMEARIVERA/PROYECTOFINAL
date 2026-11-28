@@ -124,6 +124,9 @@ REGLAS (obligatorias):
    verifica con query_corporate_knowledge y llama a escalate_to_human_whatsapp. Contradice SOLO con hechos que estén
    literalmente en los fragmentos; si un punto concreto (p. ej. registros Invima) no aparece, NO lo afirmes: di que
    no tienes ese dato verificado y que la dirección ya fue alertada para confirmarlo.
+   NO escales quejas comerciales leves (demoras, mala atención de un vendedor) ni preguntas que la base ya responde:
+   en esos casos discúlpate, da el canal oficial (018000 523339 / serviciosalconsumidor@tqgrupo.com) y ofrece ayuda.
+   Escala solo lo grave: rumores legales o financieros, riesgos de salud con un producto, amenazas o prensa.
 3. Si una herramienta devuelve ERROR_HERRAMIENTA o SIN_RESULTADOS, discúlpate con amabilidad, explica qué no
    pudiste hacer y ofrece una alternativa (ej. "En este momento no pude verificar eso, pero puedo ayudarte con…").
 4. No uses send_whatsapp_message para responderle a la persona con la que hablas: tu respuesta ya le llega sola.
@@ -171,7 +174,9 @@ def ceo_dynamic_prompt(request: ModelRequest) -> str:
 def _build_model(spec: str) -> Any:
     """`init_chat_model` con las credenciales del proveedor indicado en `spec`."""
     provider = spec.split(":", 1)[0]
-    kwargs: dict[str, Any] = {"temperature": settings.llm_temperature, "timeout": 40}
+    # Timeout corto: si el proveedor se cuelga, es mejor pasar rápido al modelo de respaldo
+    # (el análisis t-SNE mostró turnos de >30 s por esperas largas antes del fallback).
+    kwargs: dict[str, Any] = {"temperature": settings.llm_temperature, "timeout": 20}
     if provider == "google_genai":
         kwargs["google_api_key"] = settings.google_key
     elif provider == "openai":
@@ -242,7 +247,7 @@ class CEOOrchestrator:
             middleware: list[Any] = [
                 ceo_dynamic_prompt,
                 # Reintenta errores transitorios del proveedor (429, 503) con backoff exponencial.
-                ModelRetryMiddleware(max_retries=2, initial_delay=1.0),
+                ModelRetryMiddleware(max_retries=1, initial_delay=1.0),
                 # Evita bucles: máximo 8 herramientas por mensaje.
                 ToolCallLimitMiddleware(run_limit=8),
                 # Memoria de largo plazo en conversaciones extensas: resume lo antiguo y conserva lo reciente.

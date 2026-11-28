@@ -73,25 +73,25 @@ class TelegramPoller:
     def start(self) -> None:
         if not settings.telegram_live:
             return
-        try:
-            me = _call("getMe")["result"]
-            self.bot_username = me.get("username", "")
-            # Si alguna vez se configuró un webhook, getUpdates no funciona: se borra.
-            _call("deleteWebhook", drop_pending_updates=False)
-        except Exception as exc:  # noqa: BLE001
-            log_warn(f"Telegram no disponible: {exc}")
-            return
         self._thread = threading.Thread(target=self._run, name="telegram-poller", daemon=True)
         self._thread.start()
+
+    def _connect(self) -> None:
+        """Identifica el bot y borra cualquier webhook previo (si existe, getUpdates no funciona)."""
+        me = _call("getMe")["result"]
+        self.bot_username = me.get("username", "")
+        _call("deleteWebhook", drop_pending_updates=False)
         log_info(f"Telegram activo por long polling: https://t.me/{self.bot_username}")
 
     def stop(self) -> None:
         self._stop.set()
 
     def _run(self) -> None:
-        backoff = 1.0
+        backoff, failures = 1.0, 0
         while not self._stop.is_set():
             try:
+                if not self.bot_username:  # si la red falló al arrancar, se reintenta aquí
+                    self._connect()
                 # Long polling: Telegram retiene la petición hasta 25 s si no hay mensajes.
                 data = _call(
                     "getUpdates",
@@ -100,7 +100,7 @@ class TelegramPoller:
                     timeout=25,
                     allowed_updates=["message"],
                 )
-                backoff = 1.0
+                backoff, failures = 1.0, 0
                 for update in data.get("result", []):
                     self._offset = update["update_id"] + 1
                     msg = update.get("message") or {}
@@ -113,8 +113,12 @@ class TelegramPoller:
                     threading.Thread(
                         target=self._safe_handle, args=(chat_id, text, name), daemon=True
                     ).start()
+            except httpx.ReadTimeout:
+                continue  # normal en long polling con redes lentas: se reintenta sin ruido en la terminal
             except Exception as exc:  # noqa: BLE001
-                log_warn(f"Telegram polling: {type(exc).__name__}: {exc}; reintento en {backoff:.0f}s")
+                failures += 1
+                if failures >= 3:  # un corte aislado de red se recupera solo; solo se avisa si persiste
+                    log_warn(f"Telegram polling: {type(exc).__name__}: {exc}; reintento en {backoff:.0f}s")
                 time.sleep(backoff)
                 backoff = min(backoff * 2, 30.0)
 

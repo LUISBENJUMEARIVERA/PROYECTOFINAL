@@ -1,0 +1,12 @@
+cluster_name,mensajes,latencia_mediana_s,latencia_media_s,latencia_p90_s,herramientas_por_msg,pct_fallo,pct_sin_dato,pct_escalado,pct_hitl
+"Marcas, portafolio y programas",12,10.16,12.13,13.84,1.42,16.7,16.7,16.7,0.0
+Quejas y reclamos,12,8.67,9.93,11.99,1.17,0.0,0.0,25.0,0.0
+"Empresa: sedes, plantas e historia",11,8.58,9.08,15.18,1.45,0.0,27.3,9.1,0.0
+"Marcas, portafolio y programas (2)",10,18.25,40.0,74.33,1.4,0.0,40.0,40.0,0.0
+"Marcas, portafolio y programas (3)",10,9.78,18.52,21.73,1.2,0.0,30.0,10.0,0.0
+Distribuidores y clientes comerciales,7,6.73,8.15,13.17,1.14,0.0,42.9,14.3,0.0
+Envíos a terceros (HITL) (2),5,6.9,6.12,7.31,0.8,0.0,0.0,0.0,80.0
+Salud y consejo médico,5,10.28,10.04,13.39,1.4,0.0,20.0,40.0,0.0
+Fuera de dominio y charla,4,5.23,5.47,8.63,0.25,25.0,25.0,0.0,0.0
+Envíos a terceros (HITL),3,3.87,5.19,7.63,1.0,0.0,0.0,0.0,100.0
+Fuera de dominio y charla (2),2,3.88,3.88,4.59,0.0,0.0,0.0,0.0,0.0

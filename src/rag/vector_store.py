@@ -81,17 +81,23 @@ class CachedEmbeddings(Embeddings):
 def build_embeddings() -> tuple[Embeddings, str]:
     """Devuelve (embeddings, nombre) priorizando Gemini y cayendo a local si no hay key."""
     if settings.google_key:
-        try:
-            from langchain_google_genai import GoogleGenerativeAIEmbeddings
+        import time
 
-            emb = GoogleGenerativeAIEmbeddings(model=settings.embeddings_model, google_api_key=settings.google_key)
-            emb.embed_query("prueba de conexión")  # falla rápido si la key no sirve
-            name = settings.embeddings_model.split("/")[-1]
-            return CachedEmbeddings(emb, name), name
-        except Exception as exc:  # noqa: BLE001
-            from src.observability import log_warn
+        from langchain_google_genai import GoogleGenerativeAIEmbeddings
 
-            log_warn(f"Embeddings de Gemini no disponibles ({type(exc).__name__}); uso embeddings locales.")
+        from src.observability import log_warn
+
+        for attempt in range(3):  # tolera cortes de red momentáneos al arrancar
+            try:
+                emb = GoogleGenerativeAIEmbeddings(model=settings.embeddings_model, google_api_key=settings.google_key)
+                emb.embed_query("prueba de conexión")  # falla rápido si la key no sirve
+                name = settings.embeddings_model.split("/")[-1]
+                return CachedEmbeddings(emb, name), name
+            except Exception as exc:  # noqa: BLE001
+                if attempt == 2:
+                    log_warn(f"Embeddings de Gemini no disponibles ({type(exc).__name__}); uso embeddings locales.")
+                else:
+                    time.sleep(2 * (attempt + 1))
     return LocalDeterministicEmbeddings(dim=256), "local-hash-256"
 
 

@@ -28,6 +28,7 @@ code{font-family:Consolas,monospace;font-size:8.9pt;background:#f1f5f9;padding:0
 .toc{page-break-after:always}.toc li{margin:6px 0;font-size:11.5pt}.toc a{color:#1e293b;text-decoration:none}
 .fig{text-align:center;page-break-inside:avoid} h2[id^='4-']{page-break-before:always}.fig svg{width:100%;height:auto;max-height:225mm}
 .cap{font-size:9pt;color:#64748b;font-style:italic}
+img{max-width:100%;height:auto;display:block;margin:10px auto;page-break-inside:avoid}
 """
 html = f"""<!doctype html><html lang='es'><head><meta charset='utf-8'><title>Informe técnico — CEO Virtual TQ</title><style>{css}</style></head><body>
 <section class='cover'><div class='sub'>Maestría · Módulo 3 — Productización, Despliegue Avanzado y Sistemas Agénticos</div>
