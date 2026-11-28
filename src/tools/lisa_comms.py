@@ -40,7 +40,9 @@ def send_whatsapp_message(recipient_phone: str, message_body: str, purpose: str 
 
     _walk("send_whatsapp", f"Lisa envió WhatsApp ({record['mode']}) a {recipient_phone}.", record)
     _walk("walk_to_cubicle", "Lisa regresa a su cubículo de Comunicaciones.")
-    return f"WHATSAPP_ENVIADO ({record['mode']}) a {recipient_phone}: \"{message_body[:200]}\""
+    if record["mode"] == "SIMULATED":
+        return f"WHATSAPP_SIMULADO a {recipient_phone}: registrado, pero NO se envió de verdad (modo simulación). Díselo al usuario."
+    return f"WHATSAPP_ENVIADO de verdad a {recipient_phone}: \"{message_body[:200]}\""
 
 
 @tool(args_schema=SendEmailInput)
@@ -81,4 +83,9 @@ def send_email_message(recipient_email: str, subject: str, body: str) -> str:
     event_bus.record_email(record)
     _walk("send_email", f"Lisa envió correo ({record['mode']}) a {recipient_email} | {subject}", record)
     _walk("walk_to_cubicle", "Lisa regresa a su cubículo de Comunicaciones.")
-    return f"CORREO_ENVIADO ({record['mode']}) a {recipient_email} con asunto \"{subject}\"."
+    if record["mode"] == "SIMULATED":
+        return (
+            f"CORREO_SIMULADO a {recipient_email} con asunto \"{subject}\": quedó registrado en la bitácora, "
+            "pero NO salió un correo real porque el servidor SMTP no está configurado. Díselo al usuario con claridad."
+        )
+    return f"CORREO_ENVIADO de verdad por SMTP a {recipient_email} con asunto \"{subject}\"."
