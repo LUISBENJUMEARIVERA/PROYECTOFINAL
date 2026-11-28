@@ -1346,8 +1346,19 @@
       ws = new WebSocket(`${WS_BASE}/ws/office`);
       ws.onmessage = (msg) => {
         const ev = JSON.parse(msg.data);
+        // La traza técnica (canal → LLM → herramienta) se muestra en /consola, no en el chat de la oficina.
+        if (ev.action === 'trace') {
+          const t = ev.payload || {};
+          // Los mensajes que llegan por WhatsApp/Telegram también aparecen aquí, para ver la oficina reaccionar.
+          if (t.kind === 'inbound' && t.channel !== 'web_3d') appendChatMsg('event', `📲 [${String(t.channel).toUpperCase()} ${t.user}] ${t.text}`);
+          if (t.kind === 'outbound' && t.channel !== 'web_3d') appendChatMsg('event', `↩️ [CEO → ${String(t.channel).toUpperCase()}] ${t.text}`);
+          if (t.kind === 'tool_call') appendChatMsg('event', `⚙️ ${t.model} decidió: ${t.tool}`);
+          return;
+        }
         triggerAgentAction(ev.agent, ev.action, ev.payload || {});
-        if (ev.detail) appendChatMsg('event', `[${ev.agent.toUpperCase()}] ${ev.detail}`);
+        const noisy = ['thinking_start', 'thinking_end', 'hitl_resolved'];
+        if (ev.detail && !noisy.includes(ev.action) && ev.action !== 'hitl_request') appendChatMsg('event', `[${ev.agent.toUpperCase()}] ${ev.detail}`);
+        if (ev.action === 'hitl_request') appendChatMsg('event', `🔐 Aprobación requerida (${(ev.payload || {}).code}). Responde SI/NO en Telegram o en /consola.`);
         if (ev.action === 'call_owner_whatsapp') showWhatsAppCall(ev.detail);
       };
       ws.onclose = () => { if (!manualShutdown) setTimeout(connectWS, 2500); };

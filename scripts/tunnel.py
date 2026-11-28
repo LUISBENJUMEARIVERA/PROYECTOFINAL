@@ -53,6 +53,14 @@ for line in proc.stdout:
 
                 import httpx
 
+                # Meta verifica el webhook al instante: el servidor tiene que estar arriba antes.
+                for _ in range(120):
+                    try:
+                        if httpx.get(f"http://127.0.0.1:{port}/health", timeout=2).status_code == 200:
+                            break
+                    except httpx.HTTPError:
+                        pass
+                    time.sleep(1)
                 time.sleep(4)  # da tiempo a que el túnel propague antes de que Meta lo verifique
                 resp = httpx.post(
                     f"https://graph.facebook.com/{settings.whatsapp_api_version}/{settings.whatsapp_app_id}/subscriptions",

@@ -23,6 +23,17 @@ def summon_agent_to_ceo(agent_name: str) -> str:
     return f"{agent_name.capitalize()} está frente al CEO esperando instrucciones."
 
 
+@tool
+def send_agents_to_work() -> str:
+    """Oficina 3D: los agentes que están frente al CEO regresan a sus cubículos a trabajar.
+    Úsala con 'vayan a trabajar', 'a trabajar', 'regresen a sus puestos'."""
+    for name in ("lisa", "michael", "daniel"):
+        event_bus.emit_sync(
+            AgentVisualEvent(agent=name, action="walk_to_cubicle", detail=f"{name.capitalize()} regresa a su cubículo.")
+        )
+    return "Lisa, Michael y Daniel regresaron a sus cubículos a trabajar."
+
+
 @tool(args_schema=OfficeAgentInput)
 def show_agent_screen(agent_name: str) -> str:
     """Oficina 3D: el CEO acompaña al agente a su cubículo y abre su pantalla a pantalla completa
