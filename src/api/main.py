@@ -57,6 +57,9 @@ def _status() -> dict:
 async def lifespan(app: FastAPI):
     event_bus.bind_loop(asyncio.get_running_loop())
     telegram_poller.start()
+    from src.channels.webhook_sync import start_watchdog
+
+    watchdog = start_watchdog()  # mantiene el webhook de Meta apuntando al túnel actual
     st = _status()
     bar = "═" * 64
     log_info(bar)
@@ -68,6 +71,8 @@ async def lifespan(app: FastAPI):
         log_warn("WHATSAPP_APP_SECRET vacío: no se valida la firma de los webhooks de Meta.")
     yield
     telegram_poller.stop()
+    if watchdog:
+        watchdog.set()
 
 
 app = FastAPI(

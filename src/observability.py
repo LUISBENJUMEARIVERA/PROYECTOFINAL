@@ -40,6 +40,21 @@ if not logger.handlers:
     _h = logging.StreamHandler(sys.stdout)
     _h.setFormatter(logging.Formatter("%(asctime)s %(message)s", datefmt="%H:%M:%S"))
     logger.addHandler(_h)
+    try:  # también a archivo (sin colores) para diagnosticar cuando el servidor corre en otra ventana
+        import re as _re
+        from src.config import settings as _settings
+
+        _settings.runtime_dir.mkdir(parents=True, exist_ok=True)
+        _fh = logging.FileHandler(_settings.runtime_dir / "server.log", encoding="utf-8")
+
+        class _NoColor(logging.Formatter):
+            def format(self, record: logging.LogRecord) -> str:
+                return _re.sub(r"\x1b\[[0-9;]*m", "", super().format(record))
+
+        _fh.setFormatter(_NoColor("%(asctime)s %(message)s", datefmt="%H:%M:%S"))
+        logger.addHandler(_fh)
+    except Exception:  # noqa: BLE001
+        pass
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
