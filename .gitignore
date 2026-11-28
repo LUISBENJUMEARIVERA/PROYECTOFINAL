@@ -1,0 +1,21 @@
+# Entornos y cachés
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Secretos: nunca se suben
+.env
+*.env.local
+
+# Datos generados en ejecución
+data/office_state.json
+data/runtime/
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

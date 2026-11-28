@@ -1,0 +1,1860 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tecnoquímicas AI — Oficina 3D de Partículas & CEO Multi-Agente</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #071321;
+      --surface: rgba(12, 30, 52, 0.84);
+      --surface-solid: #0C1E34;
+      --border: #1B3658;
+      --cyan: #00A896;
+      --cyan-bright: #00E5BC;
+      --emerald: #00C49F;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --warn: #F59E0B;
+      --danger: #EF4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+    }
+    #canvas-container {
+      position: fixed; inset: 0; z-index: 1;
+    }
+
+    /* HUD Superior */
+    .topbar {
+      position: fixed; top: 14px; left: 18px; right: 18px; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .brand-pill, .status-bar {
+      pointer-events: auto;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: flex; align-items: center; gap: 12px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    .brand-dot {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--cyan-bright);
+      box-shadow: 0 0 12px var(--cyan-bright);
+    }
+    .brand-title { font-weight: 800; font-size: 0.95rem; letter-spacing: 0.02em; }
+    .brand-sub { font-size: 0.72rem; color: var(--muted); font-family: 'JetBrains Mono', monospace; }
+
+    .controls-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn {
+      background: rgba(18, 41, 71, 0.9);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.2s ease;
+    }
+    .btn:hover { border-color: var(--cyan-bright); background: rgba(0, 168, 150, 0.2); }
+    .btn.active {
+      background: rgba(0, 229, 188, 0.18);
+      border-color: var(--cyan-bright);
+      color: var(--cyan-bright);
+      box-shadow: 0 0 14px rgba(0, 229, 188, 0.25);
+    }
+    .btn.danger {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: var(--danger);
+      color: #FCA5A5;
+    }
+
+    /* Indicador de Pensamiento 3D */
+    .thinking-badge {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+      z-index: 10; padding: 6px 16px; border-radius: 999px;
+      background: rgba(0, 229, 188, 0.14);
+      border: 1px solid var(--cyan-bright);
+      color: var(--cyan-bright);
+      font-family: 'JetBrains Mono', monospace; font-size: 0.75rem;
+      opacity: 0; transition: opacity 0.35s ease; pointer-events: none;
+    }
+    .thinking-badge.visible { opacity: 1; }
+
+    /* Alerta Llamada WhatsApp del CEO */
+    .whatsapp-call-banner {
+      position: fixed; top: 82px; left: 18px; z-index: 20;
+      width: 360px; padding: 14px 16px; border-radius: 12px;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid var(--warn);
+      box-shadow: 0 0 28px rgba(245, 158, 11, 0.35);
+      display: none; flex-direction: column; gap: 8px;
+    }
+    .whatsapp-call-banner.visible { display: flex; animation: pulseBorder 1.5s infinite; }
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.3); }
+      50% { box-shadow: 0 0 32px rgba(245, 158, 11, 0.7); }
+    }
+
+    /* Webcam PiP */
+    .webcam-pip {
+      position: fixed; bottom: 96px; left: 18px; z-index: 12;
+      width: 210px; border-radius: 12px; overflow: hidden;
+      background: var(--surface); border: 1px solid var(--border);
+      display: none; flex-direction: column;
+    }
+    .webcam-pip.visible { display: flex; }
+    .webcam-pip video { width: 100%; height: 130px; object-fit: cover; transform: scaleX(-1); }
+    .webcam-pip-label {
+      padding: 4px 8px; font-size: 0.68rem; color: var(--cyan-bright);
+      font-family: 'JetBrains Mono', monospace; background: rgba(5, 14, 26, 0.9);
+    }
+
+    /* Panel Lateral Derecho (Chat + WhatsApp Sim + Michael Reports + OpenClaw) */
+    .side-drawer {
+      position: fixed; top: 76px; right: 18px; bottom: 96px; width: 390px; z-index: 10;
+      background: var(--surface); backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+      transition: transform 0.25s ease;
+    }
+    .side-drawer.collapsed { transform: translateX(420px); }
+
+    .drawer-tabs {
+      display: flex; border-bottom: 1px solid var(--border);
+      background: rgba(5, 14, 26, 0.75);
+    }
+    .tab-btn {
+      flex: 1; padding: 10px 6px; font-size: 0.74rem; font-weight: 700;
+      background: transparent; border: none; color: var(--muted); cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--cyan-bright); border-bottom-color: var(--cyan-bright); }
+
+    .drawer-body {
+      flex: 1; overflow-y: auto; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .msg {
+      padding: 10px 12px; border-radius: 10px; font-size: 0.82rem; line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .msg.user { background: rgba(0, 168, 150, 0.16); border: 1px solid rgba(0, 229, 188, 0.3); align-self: flex-end; max-width: 90%; }
+    .msg.ceo { background: rgba(15, 35, 62, 0.85); border: 1px solid var(--border); align-self: flex-start; max-width: 95%; }
+    .msg.event {
+      background: rgba(5, 14, 26, 0.7); border-left: 3px solid var(--cyan-bright);
+      font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; color: #CBD5E1;
+    }
+
+    .card-item {
+      background: rgba(7, 19, 33, 0.85); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px; font-size: 0.76rem;
+    }
+    .card-item h4 { color: var(--cyan-bright); margin-bottom: 4px; font-size: 0.8rem; }
+
+    /* Barra de Comando Inferior */
+    .command-dock {
+      position: fixed; bottom: 18px; left: 18px; right: 18px; z-index: 12;
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface); backdrop-filter: blur(16px);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: 0 12px 35px rgba(0,0,0,0.55);
+    }
+    .command-input {
+      flex: 1; background: rgba(5, 14, 26, 0.85); border: 1px solid var(--border);
+      border-radius: 10px; padding: 11px 14px; color: var(--text);
+      font-size: 0.88rem; outline: none;
+    }
+    .command-input:focus { border-color: var(--cyan-bright); }
+    .quick-chips {
+      display: flex; gap: 6px;
+    }
+    .chip {
+      background: rgba(18, 41, 71, 0.85); border: 1px solid var(--border);
+      color: #CBD5E1; border-radius: 8px; padding: 7px 10px;
+      font-size: 0.72rem; cursor: pointer; white-space: nowrap;
+    }
+    .chip:hover { border-color: var(--cyan-bright); color: var(--cyan-bright); }
+
+    /* Pantalla Fullscreen del PC del Agente */
+    .agent-pc-overlay {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(4, 10, 20, 0.96);
+      backdrop-filter: blur(18px);
+      display: flex; flex-direction: column;
+      padding: 24px 32px; gap: 16px;
+      opacity: 0; pointer-events: none; transform: scale(0.92);
+      transition: all 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .agent-pc-overlay.open {
+      opacity: 1; pointer-events: auto; transform: scale(1);
+    }
+    .pc-header {
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    .pc-grid {
+      flex: 1; display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; min-height: 0;
+    }
+    .pc-panel {
+      background: #081629; border: 1px solid var(--border); border-radius: 14px;
+      padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+    }
+    .pc-logs-scroll {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.78rem;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- HUD Superior -->
+  <div class="topbar">
+    <div class="brand-pill">
+      <div class="brand-dot"></div>
+      <div>
+        <div class="brand-title">TECNOQUÍMICAS AI — OFICINA 3D DE PARTÍCULAS</div>
+        <div class="brand-sub" id="sys-status">CEO • LISA (Comunicaciones) • MICHAEL (Web Scraping) • Ruta A + OpenClaw</div>
+      </div>
+    </div>
+
+    <div class="status-bar controls-group">
+      <button class="btn" id="btn-floor" style="display:none;">🛗 Piso 1 / 2</button>
+      <button class="btn" id="btn-gemini-live">✦ Gemini Live (Escucha Continua)</button>
+      <button class="btn" id="btn-cam">📷 Activar Cámara (Seguimiento CEO)</button>
+      <button class="btn" id="btn-drawer">📊 Panel / WhatsApp</button>
+      <button class="btn danger" id="btn-shutdown">⏻ Apagar Servicio</button>
+    </div>
+  </div>
+
+  <div class="thinking-badge" id="thinking-badge">
+    ✦ NÚCLEO NEURONAL 3D ACTIVO — EL CEO ESTÁ PENSANDO Y ORQUESTANDO...
+  </div>
+
+  <!-- Alerta de Llamada WhatsApp del CEO al Dueño -->
+  <div class="whatsapp-call-banner" id="wa-call-banner">
+    <div style="font-weight:800; color:#FBBF24; font-size:0.86rem;">
+      📞 LLAMADA WHATSAPP DEL CEO AL DUEÑO
+    </div>
+    <div id="wa-call-reason" style="font-size:0.78rem; color:#E2E8F0;"></div>
+    <div style="display:flex; gap:6px;">
+      <input id="wa-owner-reply" class="command-input" style="padding:7px 10px; font-size:0.78rem;" placeholder="Responde por WhatsApp al CEO..." />
+      <button class="btn active" id="btn-wa-reply">Responder</button>
+    </div>
+  </div>
+
+  <!-- Webcam PiP -->
+  <div class="webcam-pip" id="webcam-pip">
+    <video id="webcam-video" autoplay playsinline muted></video>
+    <div class="webcam-pip-label" id="cam-tracking-label">Tracking Pose: Inactivo</div>
+  </div>
+
+  <!-- Panel Lateral -->
+  <aside class="side-drawer" id="side-drawer">
+    <div class="drawer-tabs">
+      <button class="tab-btn active" data-tab="chat">💬 Consola CEO</button>
+      <button class="tab-btn" data-tab="whatsapp">📱 WhatsApp Sim</button>
+      <button class="tab-btn" data-tab="reports">📑 Informes</button>
+      <button class="tab-btn" data-tab="openclaw">🦞 OpenClaw/t-SNE</button>
+    </div>
+
+    <div class="drawer-body" id="tab-chat">
+      <div class="msg ceo">Bienvenido a la Oficina 3D de Partículas. Soy el CEO de Tecnoquímicas AI. Puedes hablarme por micrófono, activar tu cámara para que mi silueta siga tus movimientos, o pedirme que llame a Lisa (Comunicaciones) o Michael (Web Scraping).</div>
+    </div>
+
+    <div class="drawer-body" id="tab-whatsapp" style="display:none;">
+      <div class="card-item">
+        <h4>Simulador Bidireccional WhatsApp Cloud API</h4>
+        <p style="color:var(--muted); margin-bottom:8px;">Simula un mensaje entrante desde WhatsApp hacia el webhook o responde como el dueño.</p>
+        <input id="sim-wa-phone" class="command-input" style="width:100%; margin-bottom:6px; padding:7px;" value="+573000000000" />
+        <input id="sim-wa-msg" class="command-input" style="width:100%; margin-bottom:6px; padding:7px;" placeholder="Mensaje entrante por WhatsApp..." />
+        <button class="btn active" id="btn-sim-wa" style="width:100%; justify-content:center;">Enviar WhatsApp Entrante</button>
+      </div>
+      <div id="wa-outbox-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+
+    <div class="drawer-body" id="tab-reports" style="display:none;">
+      <div id="reports-list" style="display:flex; flex-direction:column; gap:8px;">
+        <div class="card-item">Aún no hay informes de Michael. Pídele al CEO: "Michael, investiga a Genfar".</div>
+      </div>
+    </div>
+
+    <div class="drawer-body" id="tab-openclaw" style="display:none;">
+      <div class="card-item" id="openclaw-status-card">Cargando estado de OpenClaw...</div>
+      <div class="card-item">
+        <h4>Analítica t-SNE de Conversaciones</h4>
+        <button class="btn" id="btn-refresh-tsne" style="margin:6px 0;">Calcular Proyección t-SNE</button>
+        <canvas id="tsne-canvas" width="330" height="200" style="width:100%; background:#050E1A; border-radius:8px; border:1px solid var(--border);"></canvas>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Dock Inferior -->
+  <div class="command-dock">
+    <div class="quick-chips">
+      <button class="chip" data-cmd="Llama a Lisa">👩🏽‍💼 Llamar a Lisa</button>
+      <button class="chip" data-cmd="Llama a Michael">🕵🏻‍♂️ Llamar a Michael</button>
+      <button class="chip" data-cmd="Llama a Daniel">🧑‍💼 Llamar a Daniel</button>
+      <button class="chip" data-cmd="Vayan a trabajar">🚀 A trabajar</button>
+    </div>
+    <input id="cmd-input" class="command-input" placeholder="Habla o escribe una instrucción para el CEO (ej. 'Lisa envía correo...', 'Michael scrapea...')..." />
+    <button class="btn active" id="btn-send">Ejecutar</button>
+  </div>
+
+  <!-- Overlay Fullscreen: Pantalla del PC del Agente -->
+  <div class="agent-pc-overlay" id="agent-pc-overlay">
+    <div class="pc-header">
+      <div>
+        <div id="pc-agent-title" style="font-size:1.15rem; font-weight:800; color:#00E5BC;">ESTACIÓN DE TRABAJO DEL AGENTE</div>
+        <div id="pc-agent-sub" style="font-size:0.78rem; color:#94A3B8; font-family:'JetBrains Mono',monospace;">Enlace directo CEO ↔ Cubículo</div>
+      </div>
+      <button class="btn danger" id="btn-close-pc">✕ Volver a Oficina 3D (CEO regresa al estrado)</button>
+    </div>
+    <div class="pc-grid">
+      <div class="pc-panel">
+        <div style="font-size:0.82rem; font-weight:700; color:#38BDF8;">CANVAS EN VIVO DEL AGENTE</div>
+        <canvas id="agent-live-canvas" width="760" height="420" style="width:100%; height:100%; background:#050E1A; border-radius:10px; border:1px solid #1B3658;"></canvas>
+      </div>
+      <div class="pc-panel">
+        <div style="font-size:0.82rem; font-weight:700; color:#00E5BC;">BITÁCORA & INSTRUCCIONES ANOTADAS</div>
+        <div class="pc-logs-scroll" id="pc-logs-scroll"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Importmap para resolver 'three' dentro de OrbitControls -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <!-- Three.js + OrbitControls + MediaPipe Vision CDN -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. ESCENA 3D: OFICINA FUTURISTA REAL + CUBÍCULOS + SILUETAS DE PARTÍCULAS
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050d18);
+    scene.fog = new THREE.FogExp2(0x050d18, 0.019);
+
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 9.2, 16.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 1.3, 0.6);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI / 2 - 0.06;
+    controls.minDistance = 7;
+    controls.maxDistance = 26;
+
+    // Iluminación cinematográfica: cielo suave + luz direccional principal con sombras reales + luces prácticas
+    scene.add(new THREE.HemisphereLight(0x5ea8ff, 0x050d18, 0.52));
+    const dirLight = new THREE.DirectionalLight(0xe0f7fa, 1.65);
+    dirLight.position.set(10, 16, 12);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 2;
+    dirLight.shadow.camera.far = 45;
+    dirLight.shadow.camera.left = -16;
+    dirLight.shadow.camera.right = 16;
+    dirLight.shadow.camera.top = 16;
+    dirLight.shadow.camera.bottom = -16;
+    dirLight.shadow.bias = -0.0005;
+    scene.add(dirLight);
+
+    const keyLight = new THREE.PointLight(0x00e5bc, 2.4, 38);
+    keyLight.position.set(0, 7.5, 4);
+    scene.add(keyLight);
+    const lisaLight = new THREE.PointLight(0x38bdf8, 1.6, 12);
+    lisaLight.position.set(-6.5, 2.4, -3.4);
+    scene.add(lisaLight);
+    const michaelLight = new THREE.PointLight(0xa855f7, 1.6, 12);
+    michaelLight.position.set(6.5, 2.4, -3.4);
+    scene.add(michaelLight);
+
+    // Piso ejecutivo dinámico (cyber_grid, porcelanato, marmol, madera)
+    const baseFloorMat = new THREE.MeshStandardMaterial({ color: 0x071321, roughness: 0.25, metalness: 0.7 });
+    const baseFloor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), baseFloorMat);
+    baseFloor.rotation.x = -Math.PI / 2;
+    baseFloor.receiveShadow = true;
+    scene.add(baseFloor);
+
+    const grid = new THREE.GridHelper(36, 36, 0x00a896, 0x0f2744);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    function createPorcelainTexture(baseHex, groutHex) {
+      const cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 256;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = groutHex;
+      ctx.lineWidth = 3;
+      for (let i = 0; i <= 256; i += 64) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(10, 10);
+      return tex;
+    }
+
+    function applyFloorStyle(style) {
+      if (style === 'porcelanato') {
+        baseFloorMat.map = createPorcelainTexture('#E8EEF5', '#B8C4D4');
+        baseFloorMat.color.setHex(0xffffff);
+        baseFloorMat.roughness = 0.08;
+        baseFloorMat.metalness = 0.25;
+        grid.visible = false;
+        scene.background.setHex(0x0c1b2e);
+      } else if (style === 'marmol') {
+        baseFloorMat.map = createPorcelainTexture('#F3F4F6', '#9CA3AF');
+        baseFloorMat.color.setHex(0xffffff);
+        baseFloorMat.roughness = 0.12;
+        baseFloorMat.metalness = 0.2;
+        grid.visible = false;
+      } else if (style === 'madera') {
+        baseFloorMat.map = createPorcelainTexture('#6B4423', '#3E2510');
+        baseFloorMat.color.setHex(0xffffff);
+        baseFloorMat.roughness = 0.35;
+        baseFloorMat.metalness = 0.1;
+        grid.visible = false;
+      } else {
+        baseFloorMat.map = null;
+        baseFloorMat.color.setHex(0x071321);
+        baseFloorMat.roughness = 0.25;
+        baseFloorMat.metalness = 0.7;
+        grid.visible = true;
+        scene.background.setHex(0x050d18);
+      }
+      baseFloorMat.needsUpdate = true;
+    }
+
+    // Pasillos luminosos conectando cubículos con la suite del CEO
+    function createCorridorStrip(x1, z1, x2, z2, colorHex) {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const strip = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.28, len),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+      );
+      strip.rotation.x = -Math.PI / 2;
+      strip.position.set((x1 + x2) / 2, 0.02, (z1 + z2) / 2);
+      strip.rotation.z = -Math.atan2(x2 - x1, z2 - z1);
+      scene.add(strip);
+    }
+    createCorridorStrip(-6.5, -0.3, -1.6, 3.0, 0x38bdf8);
+    createCorridorStrip(6.5, -0.3, 1.6, 3.0, 0xa855f7);
+    createCorridorStrip(0, -3.9, 0, 0.8, 0xf59e0b);
+
+    // Partículas ambientales flotantes en la oficina
+    const dustCount = 320;
+    const dustPos = new Float32Array(dustCount * 3);
+    for (let i = 0; i < dustCount; i++) {
+      dustPos[i * 3] = (Math.random() - 0.5) * 24;
+      dustPos[i * 3 + 1] = Math.random() * 6 + 0.3;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 20;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dustPoints = new THREE.Points(
+      dustGeo,
+      new THREE.PointsMaterial({ color: 0x00e5bc, size: 0.045, transparent: true, opacity: 0.38 })
+    );
+    scene.add(dustPoints);
+
+    // --- NÚCLEO NEURONAL 3D DE FONDO (SOLO VISIBLE CUANDO EL PROGRAMA PIENSA) ---
+    const thinkingGroup = new THREE.Group();
+    thinkingGroup.position.set(0, 5.2, -9.5);
+    const coreCount = 2400;
+    const corePos = new Float32Array(coreCount * 3);
+    for (let i = 0; i < coreCount; i++) {
+      const phi = Math.acos(2 * Math.random() - 1);
+      const theta = Math.random() * Math.PI * 2;
+      const r = 4.5 + (Math.random() - 0.5) * 1.9;
+      corePos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+      corePos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+      corePos[i * 3 + 2] = r * Math.cos(phi);
+    }
+    const coreGeo = new THREE.BufferGeometry();
+    coreGeo.setAttribute('position', new THREE.BufferAttribute(corePos, 3));
+    const coreMat = new THREE.PointsMaterial({
+      color: 0x00e5bc, size: 0.12, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending,
+    });
+    const thinkingSphere = new THREE.Points(coreGeo, coreMat);
+    thinkingGroup.add(thinkingSphere);
+
+    const ringMat1 = new THREE.MeshBasicMaterial({ color: 0x00e5bc, transparent: true, opacity: 0.0 });
+    const thinkingRing1 = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.035, 12, 96), ringMat1);
+    thinkingRing1.rotation.x = Math.PI / 3;
+    thinkingGroup.add(thinkingRing1);
+
+    const ringMat2 = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.0 });
+    const thinkingRing2 = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.025, 12, 96), ringMat2);
+    thinkingRing2.rotation.y = Math.PI / 4;
+    thinkingGroup.add(thinkingRing2);
+    scene.add(thinkingGroup);
+
+    let isThinking = false;
+    let thinkingAlpha = 0.0;
+
+    // --- PANTALLAS HOLOGRÁFICAS ANIMADAS (CANVAS TEXTURES) ---
+    const animatedScreens = [];
+    function createHoloScreenTexture(title, accentHex, mode) {
+      const cv = document.createElement('canvas');
+      cv.width = 256; cv.height = 140;
+      const ctx = cv.getContext('2d');
+      const tex = new THREE.CanvasTexture(cv);
+      animatedScreens.push({ cv, ctx, tex, title, accentHex, mode });
+      return tex;
+    }
+
+    function updateHoloScreens(t) {
+      animatedScreens.forEach((s) => {
+        const { ctx, cv, tex, title, accentHex, mode } = s;
+        ctx.fillStyle = 'rgba(7, 19, 33, 0.92)';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.strokeStyle = accentHex;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(4, 4, cv.width - 8, cv.height - 8);
+        ctx.fillStyle = accentHex;
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText(title, 12, 24);
+
+        if (mode === 'radar') {
+          const cx = 190, cy = 82, r = 38;
+          ctx.strokeStyle = 'rgba(168,85,247,0.45)';
+          ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2); ctx.stroke();
+          const ang = t * 2.5;
+          ctx.strokeStyle = accentHex;
+          ctx.beginPath(); ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); ctx.stroke();
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '11px monospace';
+          ctx.fillText('SCRAPING: ACTIVO', 12, 52);
+          ctx.fillText('GENFAR / LAFRANCOL', 12, 72);
+          ctx.fillText('BENCHMARK TQ: OK', 12, 92);
+        } else {
+          ctx.beginPath();
+          ctx.strokeStyle = accentHex;
+          for (let x = 14; x < 240; x += 6) {
+            const y = 85 + Math.sin(x * 0.08 + t * 4) * 18 + Math.cos(x * 0.03 - t * 2) * 8;
+            if (x === 14) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+          ctx.fillStyle = '#94A3B8';
+          ctx.font = '11px monospace';
+          ctx.fillText(mode === 'comms' ? 'WHATSAPP + SMTP READY' : 'LANGCHAIN RUTA A • LIVE', 12, 124);
+        }
+        tex.needsUpdate = true;
+      });
+    }
+
+    function createNameplate(text, colorCss) {
+      const cv = document.createElement('canvas');
+      cv.width = 320; cv.height = 64;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = 'rgba(7, 19, 33, 0.85)';
+      ctx.fillRect(4, 4, 312, 56);
+      ctx.strokeStyle = colorCss;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(4, 4, 312, 56);
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 160, 40);
+      const tex = new THREE.CanvasTexture(cv);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+      sprite.scale.set(2.4, 0.48, 1);
+      return sprite;
+    }
+
+    function createOfficeChair(colorHex) {
+      const chair = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0x0f2540, roughness: 0.4, metalness: 0.6 });
+      const glowMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.7 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.06, 16), mat);
+      base.position.y = 0.04;
+      chair.add(base);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 8), mat);
+      stem.position.y = 0.28;
+      chair.add(stem);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.58), mat);
+      seat.position.y = 0.52;
+      chair.add(seat);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.75, 0.08), mat);
+      back.position.set(0, 0.92, -0.26);
+      chair.add(back);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 0.1), glowMat);
+      trim.position.set(0, 1.3, -0.26);
+      chair.add(trim);
+      return chair;
+    }
+
+    // --- CUBÍCULOS REALES DE VIDRIO Y ESCRITORIO ---
+    function createRealCubicle(x, z, colorHex, colorCss, title, screenMode, y = 0) {
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+
+      // Alfombra/plataforma del cubículo
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(4.6, 0.06, 4.6),
+        new THREE.MeshStandardMaterial({ color: 0x0b1c31, roughness: 0.35, metalness: 0.6 })
+      );
+      pad.position.y = 0.03;
+      group.add(pad);
+
+      // Borde luminoso en el piso
+      const ringEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(4.62, 0.07, 4.62));
+      group.add(new THREE.LineSegments(ringEdges, new THREE.LineBasicMaterial({ color: colorHex, opacity: 0.65, transparent: true })));
+
+      // Paredes de vidrio templado (trasera, izquierda, derecha — frente abierto hacia el pasillo)
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: colorHex, transparent: true, opacity: 0.12, roughness: 0.1, metalness: 0.2, side: THREE.DoubleSide
+      });
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, metalness: 0.8, roughness: 0.2 });
+
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.85, 0.06), glassMat);
+      backWall.position.set(0, 0.96, -2.25);
+      group.add(backWall);
+
+      const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.85, 4.5), glassMat);
+      leftWall.position.set(-2.25, 0.96, 0);
+      group.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.85, 4.5), glassMat);
+      rightWall.position.set(2.25, 0.96, 0);
+      group.add(rightWall);
+
+      // Postes metálicos de esquina
+      [[-2.25, -2.25], [2.25, -2.25], [-2.25, 2.25], [2.25, 2.25]].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.92, 8), frameMat);
+        post.position.set(px, 0.96, pz);
+        group.add(post);
+      });
+
+      // Escritorio en L con patas metálicas y sombra real
+      const deskTop = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.08, 1.05),
+        new THREE.MeshStandardMaterial({ color: 0x102742, roughness: 0.25, metalness: 0.7 })
+      );
+      deskTop.position.set(0, 0.84, -1.05);
+      deskTop.castShadow = true;
+      deskTop.receiveShadow = true;
+      group.add(deskTop);
+
+      // Lámpara práctica visible sobre el escritorio
+      const lampBar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.9, 0.04, 0.06),
+        new THREE.MeshBasicMaterial({ color: colorHex })
+      );
+      lampBar.position.set(0, 1.75, -1.45);
+      group.add(lampBar);
+
+      const deskGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(2.62, 0.02, 1.07),
+        new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.45 })
+      );
+      deskGlow.position.set(0, 0.84, -1.05);
+      group.add(deskGlow);
+
+      // Silla ergonómica
+      const chair = createOfficeChair(colorHex);
+      chair.position.set(0, 0.06, -0.2);
+      chair.rotation.y = Math.PI;
+      group.add(chair);
+
+      // Monitores duales curvos con textura animada
+      const tex1 = createHoloScreenTexture(title, colorCss, screenMode);
+      const mon1 = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.15, 0.64),
+        new THREE.MeshBasicMaterial({ map: tex1, transparent: true, side: THREE.DoubleSide })
+      );
+      mon1.position.set(-0.62, 1.32, -1.35);
+      mon1.rotation.y = 0.22;
+      group.add(mon1);
+
+      const mon2 = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.15, 0.64),
+        new THREE.MeshBasicMaterial({ map: tex1, transparent: true, side: THREE.DoubleSide })
+      );
+      mon2.position.set(0.62, 1.32, -1.35);
+      mon2.rotation.y = -0.22;
+      group.add(mon2);
+
+      // Placa flotante
+      const plate = createNameplate(title, colorCss);
+      plate.position.set(0, 2.35, -1.6);
+      group.add(plate);
+
+      scene.add(group);
+      return group;
+    }
+
+    // Suite Ejecutiva del CEO (Centro-Frente)
+    function createCEOSuite() {
+      const suite = new THREE.Group();
+      suite.position.set(0, 0, 3.6);
+
+      const dais = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2, 3.4, 0.16, 48),
+        new THREE.MeshStandardMaterial({ color: 0x0b1e36, roughness: 0.2, metalness: 0.8 })
+      );
+      dais.position.y = 0.08;
+      suite.add(dais);
+
+      const daisRing = new THREE.Mesh(
+        new THREE.TorusGeometry(3.25, 0.035, 12, 64),
+        new THREE.MeshBasicMaterial({ color: 0x00e5bc })
+      );
+      daisRing.rotation.x = Math.PI / 2;
+      daisRing.position.y = 0.17;
+      suite.add(daisRing);
+
+      // Escritorio ejecutivo curvo frente al CEO
+      const execDesk = new THREE.Mesh(
+        new THREE.BoxGeometry(3.1, 0.1, 1.0),
+        new THREE.MeshStandardMaterial({ color: 0x112a46, roughness: 0.2, metalness: 0.8 })
+      );
+      execDesk.position.set(0, 0.92, -1.1);
+      suite.add(execDesk);
+
+      const ceoChair = createOfficeChair(0x00e5bc);
+      ceoChair.position.set(0, 0.16, 0.45);
+      suite.add(ceoChair);
+
+      const ceoTex = createHoloScreenTexture('CEO • NÚCLEO TQ', '#00E5BC', 'ceo');
+      const hudCenter = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.7, 0.82),
+        new THREE.MeshBasicMaterial({ map: ceoTex, transparent: true, side: THREE.DoubleSide })
+      );
+      hudCenter.position.set(0, 1.48, -1.35);
+      suite.add(hudCenter);
+
+      const plate = createNameplate('CEO • ORQUESTADOR', '#00E5BC');
+      plate.position.set(0, 2.85, 0.2);
+      suite.add(plate);
+
+      scene.add(suite);
+    }
+
+    createCEOSuite();
+    createRealCubicle(-6.5, -2.5, 0x38bdf8, '#38BDF8', 'LISA • COMUNICACIONES', 'comms');
+    createRealCubicle(6.5, -2.5, 0xa855f7, '#A855F7', 'MICHAEL • WEB SCRAPING', 'radar');
+    createRealCubicle(0, -6.2, 0xf59e0b, '#F59E0B', 'DANIEL • CONTRATACIONES', 'comms');
+
+    // --- PISOS SUPERIORES, ASCENSOR ANIMADO Y AGENTES DINÁMICOS ---
+    const builtFloors = new Set([1]);
+    let elevatorCabin = null;
+    let elevatorTargetY = 0;
+    let currentViewFloor = 1;
+    let totalFloors = 1;
+    const dynamicAvatars = {};
+
+    function ensureFloorAndElevator(floorNum, floorName = '') {
+      totalFloors = Math.max(totalFloors, floorNum);
+      if (totalFloors > 1) {
+        const btnFloor = document.getElementById('btn-floor');
+        btnFloor.style.display = 'inline-flex';
+        btnFloor.textContent = `🛗 Piso ${currentViewFloor} / ${totalFloors}`;
+      }
+      if (!elevatorCabin) {
+        const shaft = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, 14, 2.4),
+          new THREE.MeshPhysicalMaterial({ color: 0x00e5bc, transparent: true, opacity: 0.1, roughness: 0.1 })
+        );
+        shaft.position.set(-10.5, 7, 0);
+        scene.add(shaft);
+        const shaftEdges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(2.42, 14, 2.42)),
+          new THREE.LineBasicMaterial({ color: 0x00e5bc, transparent: true, opacity: 0.5 })
+        );
+        shaftEdges.position.set(-10.5, 7, 0);
+        scene.add(shaftEdges);
+
+        elevatorCabin = new THREE.Mesh(
+          new THREE.BoxGeometry(2.1, 2.4, 2.1),
+          new THREE.MeshStandardMaterial({ color: 0x00a896, transparent: true, opacity: 0.55, metalness: 0.8 })
+        );
+        elevatorCabin.position.set(-10.5, 1.25, 0);
+        scene.add(elevatorCabin);
+      }
+
+      if (floorNum > 1 && !builtFloors.has(floorNum)) {
+        builtFloors.add(floorNum);
+        const y = (floorNum - 1) * 4.6;
+        const slab = new THREE.Mesh(
+          new THREE.BoxGeometry(24, 0.14, 20),
+          new THREE.MeshPhysicalMaterial({ color: 0x0f2744, transparent: true, opacity: 0.42, roughness: 0.15 })
+        );
+        slab.position.set(0, y, -1.5);
+        scene.add(slab);
+        const slabEdges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.BoxGeometry(24.05, 0.16, 20.05)),
+          new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.65 })
+        );
+        slabEdges.position.set(0, y, -1.5);
+        scene.add(slabEdges);
+        const plate = createNameplate(floorName || `PISO ${floorNum}`, '#F59E0B');
+        plate.position.set(-10.5, y + 2.6, 0);
+        scene.add(plate);
+      }
+    }
+
+    // Transición suave de cámara con curva Bezier cúbica
+    const camAnim = {
+      active: false,
+      elapsed: 0,
+      duration: 1.05,
+      startPos: new THREE.Vector3(),
+      endPos: new THREE.Vector3(),
+      startTarget: new THREE.Vector3(),
+      endTarget: new THREE.Vector3(),
+    };
+
+    function glideCameraTo(endPos, endTarget, duration = 1.05) {
+      camAnim.startPos.copy(camera.position);
+      camAnim.endPos.copy(endPos);
+      camAnim.startTarget.copy(controls.target);
+      camAnim.endTarget.copy(endTarget);
+      camAnim.elapsed = 0;
+      camAnim.duration = duration;
+      camAnim.active = true;
+    }
+
+    document.getElementById('btn-floor').onclick = () => {
+      currentViewFloor = (currentViewFloor % totalFloors) + 1;
+      const targetY = (currentViewFloor - 1) * 4.6;
+      elevatorTargetY = targetY;
+      glideCameraTo(
+        new THREE.Vector3(0, targetY + 9.2, 16.2),
+        new THREE.Vector3(0, targetY + 1.3, 0.6),
+        1.1
+      );
+      document.getElementById('btn-floor').textContent = `🛗 Piso ${currentViewFloor} / ${totalFloors}`;
+    };
+
+    // --- SILUETA HUMANA DE PARTÍCULAS ARTICULADA (SENTADO/CAMINANDO/TRACKING) ---
+    function createParticleHumanoid(colorHex, startX, startZ, startsSeated = false) {
+      const root = new THREE.Group();
+      root.position.set(startX, 0, startZ);
+
+      function makePartCloud(count, rx, ry, rz, size = 0.065) {
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          const u = Math.random() * 2 - 1;
+          const theta = Math.random() * Math.PI * 2;
+          const rad = 0.65 + 0.35 * Math.cbrt(Math.random()); // más definido en silueta
+          const s = Math.sqrt(1 - u * u);
+          pos[i * 3] = rad * s * Math.cos(theta) * rx;
+          pos[i * 3 + 1] = rad * u * ry;
+          pos[i * 3 + 2] = rad * s * Math.sin(theta) * rz;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({
+          color: colorHex, size, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending
+        });
+        return new THREE.Points(geo, mat);
+      }
+
+      const bodyGroup = new THREE.Group();
+      root.add(bodyGroup);
+
+      const torso = new THREE.Group();
+      torso.position.y = 1.48;
+      torso.add(makePartCloud(420, 0.34, 0.48, 0.2));
+      // Núcleo energético en el pecho
+      const heart = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 })
+      );
+      heart.position.set(0, 0.14, 0.14);
+      torso.add(heart);
+      bodyGroup.add(torso);
+
+      const head = new THREE.Group();
+      head.position.set(0, 0.72, 0);
+      head.add(makePartCloud(240, 0.19, 0.24, 0.19, 0.06));
+      torso.add(head);
+
+      const leftArm = new THREE.Group();
+      leftArm.position.set(-0.43, 0.36, 0);
+      const leftArmMesh = makePartCloud(160, 0.09, 0.38, 0.09, 0.055);
+      leftArmMesh.position.y = -0.3;
+      leftArm.add(leftArmMesh);
+      torso.add(leftArm);
+
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.43, 0.36, 0);
+      const rightArmMesh = makePartCloud(160, 0.09, 0.38, 0.09, 0.055);
+      rightArmMesh.position.y = -0.3;
+      rightArm.add(rightArmMesh);
+      torso.add(rightArm);
+
+      const leftLeg = new THREE.Group();
+      leftLeg.position.set(-0.15, 0.92, 0);
+      const leftLegMesh = makePartCloud(170, 0.1, 0.44, 0.1, 0.055);
+      leftLegMesh.position.y = -0.44;
+      leftLeg.add(leftLegMesh);
+      bodyGroup.add(leftLeg);
+
+      const rightLeg = new THREE.Group();
+      rightLeg.position.set(0.15, 0.92, 0);
+      const rightLegMesh = makePartCloud(170, 0.1, 0.44, 0.1, 0.055);
+      rightLegMesh.position.y = -0.44;
+      rightLeg.add(rightLegMesh);
+      bodyGroup.add(rightLeg);
+
+      scene.add(root);
+      return {
+        root, bodyGroup, torso, head, leftArm, rightArm, leftLeg, rightLeg,
+        homePos: new THREE.Vector3(startX, 0, startZ),
+        targetPos: new THREE.Vector3(startX, 0, startZ),
+        isWalking: false,
+        startsSeated,
+      };
+    }
+
+    const ceoAvatar = createParticleHumanoid(0x00e5bc, 0, 3.85, false);
+    ceoAvatar.bodyGroup.position.y = 0.16; // Sobre el estrado del CEO
+    const lisaAvatar = createParticleHumanoid(0x38bdf8, -6.5, -2.75, true);
+    const michaelAvatar = createParticleHumanoid(0xa855f7, 6.5, -2.75, true);
+    const danielAvatar = createParticleHumanoid(0xf59e0b, 0, -6.45, true);
+
+    function spawnDynamicAgent(rec) {
+      if (!rec || dynamicAvatars[rec.name]) return;
+      const floorNum = rec.floor || 1;
+      if (floorNum > 1) ensureFloorAndElevator(floorNum, rec.department);
+      const y = (floorNum - 1) * 4.6;
+      const hex = parseInt((rec.color || '#F472B6').replace('#', ''), 16);
+      createRealCubicle(rec.x, rec.z, hex, rec.color || '#F472B6', `${rec.name.toUpperCase()} • ${rec.role.toUpperCase().slice(0, 16)}`, 'comms', y);
+      const av = createParticleHumanoid(hex, rec.x, rec.z - 0.25, true);
+      av.root.position.y = y;
+      av.homePos.set(rec.x, y, rec.z - 0.25);
+      av.targetPos.set(rec.x, y, rec.z - 0.25);
+      dynamicAvatars[rec.name] = av;
+    }
+
+    // Pose target desde webcam para el CEO
+    const ceoPoseTarget = { headYaw: 0, headPitch: 0, torsoLean: 0, leftArmZ: 0.12, rightArmZ: -0.12 };
+
+    // Rayo de datos holográfico cuando un agente entrega informe al CEO
+    const beamGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 12);
+    const beamMat = new THREE.MeshBasicMaterial({ color: 0x00e5bc, transparent: true, opacity: 0.0 });
+    const dataBeam = new THREE.Mesh(beamGeo, beamMat);
+    scene.add(dataBeam);
+    let beamTimer = 0;
+
+    function triggerAgentAction(agentName, action, payload = {}) {
+      const avatar = agentName === 'lisa'
+        ? lisaAvatar
+        : (agentName === 'michael' ? michaelAvatar : (agentName === 'daniel' ? danielAvatar : null));
+      if (action === 'thinking_start') isThinking = true;
+      if (action === 'thinking_end') isThinking = false;
+      if (action === 'spawn_agent') { spawnDynamicAgent(payload); return; }
+      if (action === 'add_floor_elevator') {
+        ensureFloorAndElevator(payload.floor || 2, payload.floor_name || 'Piso 2');
+        return;
+      }
+      if (action === 'update_environment' && payload.environment) {
+        applyFloorStyle(payload.environment.floor_style);
+        return;
+      }
+      if (!avatar) return;
+
+      if (action === 'walk_to_ceo') {
+        const offsetX = agentName === 'lisa' ? -1.7 : (agentName === 'michael' ? 1.7 : 0.0);
+        const offsetZ = agentName === 'daniel' ? 1.9 : 2.5;
+        avatar.targetPos.set(offsetX, 0, offsetZ);
+        avatar.isWalking = true;
+      } else if (action === 'stay_at_ceo') {
+        avatar.isWalking = false;
+      } else if (action === 'ceo_walk_to_cubicle') {
+        // El agente vuelve a su puesto y el CEO lo acompaña caminando hasta allí + paneo Bezier de cámara
+        avatar.targetPos.copy(avatar.homePos);
+        avatar.isWalking = true;
+        ceoAvatar.targetPos.set(avatar.homePos.x + 1.1, 0, avatar.homePos.z + 1.1);
+        ceoAvatar.isWalking = true;
+        glideCameraTo(
+          new THREE.Vector3(avatar.homePos.x + 1.4, avatar.homePos.y + 2.6, avatar.homePos.z + 3.4),
+          new THREE.Vector3(avatar.homePos.x, avatar.homePos.y + 1.3, avatar.homePos.z - 1.2),
+          1.0
+        );
+      } else if (action === 'open_agent_screen') {
+        // Una vez llegan al puesto (~1.1s), la pantalla del PC se amplía a fullscreen
+        setTimeout(() => openAgentFullscreenPC(agentName, payload), 1100);
+      } else if (action === 'deliver_report' || action === 'send_whatsapp' || action === 'send_email') {
+        beamTimer = 2.0;
+        dataBeam.position.set((avatar.root.position.x + ceoAvatar.root.position.x) / 2, 1.65, 3.1);
+        dataBeam.rotation.z = Math.PI / 2;
+        dataBeam.scale.set(1, 1.6, 1);
+      } else if (action === 'walk_to_cubicle') {
+        setTimeout(() => {
+          avatar.targetPos.copy(avatar.homePos);
+          avatar.isWalking = true;
+        }, 450);
+      }
+    }
+
+    let pcAnimFrame = null;
+    function openAgentFullscreenPC(agentName, payload = {}) {
+      const overlay = document.getElementById('agent-pc-overlay');
+      const titleEl = document.getElementById('pc-agent-title');
+      const subEl = document.getElementById('pc-agent-sub');
+      const logsEl = document.getElementById('pc-logs-scroll');
+      const roleLabels = {
+        lisa: 'LISA — COMUNICACIONES (WHATSAPP & CORREO)',
+        michael: 'MICHAEL — INTELIGENCIA COMPETITIVA & WEB SCRAPING',
+        daniel: 'DANIEL — CONTRATACIONES, ROLES & EXPANSIÓN 3D',
+      };
+      titleEl.textContent = roleLabels[agentName] || `PC DE ${agentName.toUpperCase()}`;
+      subEl.textContent = `Razonamiento en vivo y telemetría de ${agentName.toUpperCase()}`;
+
+      logsEl.innerHTML = '';
+      // 1. Razonamiento paso a paso del agente
+      const reasoning = payload.reasoning || (payload.logs && payload.logs.reasoning && payload.logs.reasoning[agentName]) || [];
+      if (reasoning.length > 0) {
+        reasoning.slice().reverse().forEach((r) => {
+          const d = document.createElement('div');
+          d.className = 'card-item';
+          d.style.borderLeft = '3px solid #00E5BC';
+          d.innerHTML = `<h4>🧠 [${r.phase}]</h4><div>${r.thought}</div>`;
+          logsEl.appendChild(d);
+        });
+      }
+
+      // 2. Instrucciones anotadas
+      const notes = payload.notes || [];
+      notes.forEach((n, idx) => {
+        const d = document.createElement('div');
+        d.className = 'card-item';
+        d.innerHTML = `<h4>📝 Instrucción Anotada #${idx + 1}</h4><div>${n}</div>`;
+        logsEl.appendChild(d);
+      });
+
+      // 3. Salidas reales del agente (WhatsApp/Emails para Lisa, Informes para Michael, Agentes para Daniel)
+      const logs = payload.logs || {};
+      const offState = payload.office_state || {};
+      const items = agentName === 'lisa'
+        ? [...(logs.whatsapp_outbox || []), ...(logs.email_outbox || [])]
+        : (agentName === 'michael'
+          ? (logs.reports || [])
+          : (offState.hired_agents || []));
+
+      if (items.length === 0 && notes.length === 0 && reasoning.length === 0) {
+        const d = document.createElement('div');
+        d.className = 'card-item';
+        d.innerHTML = `<h4>⚡ Estado de Razonamiento</h4><div>${agentName.toUpperCase()} está analizando el contexto corporativo y esperando tu próxima orden directa.</div>`;
+        logsEl.appendChild(d);
+      } else {
+        items.slice(-6).reverse().forEach((it) => {
+          const d = document.createElement('div');
+          d.className = 'card-item';
+          if (agentName === 'daniel') {
+            d.innerHTML = `<h4>🧩 ${it.name} — ${it.role}</h4><div>Piso ${it.floor} | Tools: ${(it.tools || []).join(', ')}</div>`;
+          } else {
+            d.textContent = JSON.stringify(it, null, 2).slice(0, 320);
+          }
+          logsEl.appendChild(d);
+        });
+      }
+
+      overlay.classList.add('open');
+      const cv = document.getElementById('agent-live-canvas');
+      const ctx = cv.getContext('2d');
+      let phase = 0;
+      if (pcAnimFrame) cancelAnimationFrame(pcAnimFrame);
+
+      const drawPC = () => {
+        phase += 0.035;
+        ctx.fillStyle = '#050E1A';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.strokeStyle = '#122947';
+        ctx.lineWidth = 1;
+        for (let x = 0; x < cv.width; x += 38) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cv.height); ctx.stroke(); }
+        for (let y = 0; y < cv.height; y += 38) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cv.width, y); ctx.stroke(); }
+
+        if (agentName === 'michael') {
+          // RADAR COMPETITIVO + SCRAPING DOM
+          ctx.fillStyle = '#A855F7';
+          ctx.font = 'bold 18px monospace';
+          ctx.fillText('MICHAEL // RADAR DE INTELIGENCIA COMPETITIVA', 24, 36);
+          const cx = 210, cy = 225, rad = 135;
+          [1, 0.66, 0.33].forEach((k) => {
+            ctx.strokeStyle = 'rgba(168,85,247,0.35)';
+            ctx.beginPath(); ctx.arc(cx, cy, rad * k, 0, Math.PI * 2); ctx.stroke();
+          });
+          ctx.strokeStyle = '#00E5BC';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(phase) * rad, cy + Math.sin(phase) * rad); ctx.stroke();
+          // Blips de competidores
+          [{ a: 0.9, r: 0.7, lbl: 'Genfar' }, { a: 2.6, r: 0.5, lbl: 'Lafrancol' }, { a: 4.4, r: 0.8, lbl: 'TQ Ref' }].forEach((b) => {
+            const bx = cx + Math.cos(b.a) * rad * b.r;
+            const by = cy + Math.sin(b.a) * rad * b.r;
+            ctx.fillStyle = '#00E5BC';
+            ctx.beginPath(); ctx.arc(bx, by, 5 + Math.sin(phase * 3) * 1.5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#E2E8F0';
+            ctx.font = '12px monospace';
+            ctx.fillText(b.lbl, bx + 10, by + 4);
+          });
+          // Barras de extracción DOM
+          const bars = ['HTML/Meta', 'Portafolio', 'Precios', 'Invima/FDA', 'Benchmark'];
+          bars.forEach((lbl, i) => {
+            const y = 115 + i * 50;
+            const w = 140 + Math.sin(phase * 1.6 + i) * 55;
+            ctx.fillStyle = '#94A3B8'; ctx.font = '12px monospace'; ctx.fillText(lbl, 410, y - 6);
+            ctx.fillStyle = '#1B3658'; ctx.fillRect(410, y, 290, 14);
+            ctx.fillStyle = '#A855F7'; ctx.fillRect(410, y, w, 14);
+          });
+        } else if (agentName === 'daniel') {
+          // ORGANIGRAMA & PLANO DE EXPANSIÓN 3D
+          ctx.fillStyle = '#F59E0B';
+          ctx.font = 'bold 18px monospace';
+          ctx.fillText('DANIEL // MOTOR DE CONTRATACIÓN & PLANO 3D', 24, 36);
+          const env = offState.environment || {};
+          const hired = offState.hired_agents || [];
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '13px monospace';
+          ctx.fillText(`PISOS: ${env.floors_count || 1} | ASCENSOR: ${env.has_elevator ? 'ACTIVO' : 'STANDBY'} | SUELO: ${(env.floor_style || 'cyber_grid').toUpperCase()}`, 24, 68);
+
+          // Nodo central Daniel
+          ctx.strokeStyle = '#F59E0B'; ctx.lineWidth = 2;
+          ctx.strokeRect(290, 96, 180, 44);
+          ctx.fillStyle = '#F59E0B'; ctx.font = 'bold 13px monospace';
+          ctx.fillText('DANIEL • HR CORE', 312, 123);
+
+          const nodes = hired.length > 0 ? hired.slice(0, 6) : [{ name: 'Slot Libre 1', role: 'Esperando orden', tools: ['canva', 'gmail'] }];
+          nodes.forEach((ag, idx) => {
+            const nx = 40 + (idx % 3) * 235;
+            const ny = 195 + Math.floor(idx / 3) * 95;
+            ctx.strokeStyle = '#38BDF8';
+            ctx.beginPath(); ctx.moveTo(380, 140); ctx.lineTo(nx + 95, ny); ctx.stroke();
+            ctx.fillStyle = '#0C1E34'; ctx.fillRect(nx, ny, 190, 64);
+            ctx.strokeStyle = '#00E5BC'; ctx.strokeRect(nx, ny, 190, 64);
+            ctx.fillStyle = '#00E5BC'; ctx.font = 'bold 12px monospace';
+            ctx.fillText(ag.name.slice(0, 18), nx + 10, ny + 22);
+            ctx.fillStyle = '#94A3B8'; ctx.font = '11px monospace';
+            ctx.fillText((ag.role || '').slice(0, 24), nx + 10, ny + 40);
+            ctx.fillText((ag.tools || []).join(',').slice(0, 24), nx + 10, ny + 55);
+          });
+        } else {
+          // LISA: MATRIZ DE ENRUTAMIENTO WHATSAPP & CORREO
+          ctx.fillStyle = '#38BDF8';
+          ctx.font = 'bold 18px monospace';
+          ctx.fillText('LISA // ROUTER DE COMUNICACIONES (WHATSAPP + SMTP)', 24, 36);
+          const channels = [
+            { y: 120, name: 'WhatsApp Cloud API', status: `${(logs.whatsapp_outbox || []).length} enviados`, col: '#00E5BC' },
+            { y: 215, name: 'Correo Corporativo SMTP', status: `${(logs.email_outbox || []).length} enviados`, col: '#38BDF8' },
+            { y: 310, name: 'Canal Dueño HITL', status: 'Monitoreo Activo', col: '#F59E0B' },
+          ];
+          // Nodo Lisa
+          ctx.fillStyle = '#0C1E34'; ctx.fillRect(40, 185, 165, 68);
+          ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 2; ctx.strokeRect(40, 185, 165, 68);
+          ctx.fillStyle = '#F8FAFC'; ctx.font = 'bold 14px monospace'; ctx.fillText('LISA • COMMS', 58, 224);
+
+          channels.forEach((ch, idx) => {
+            ctx.strokeStyle = ch.col;
+            ctx.beginPath(); ctx.moveTo(205, 219); ctx.lineTo(420, ch.y + 24); ctx.stroke();
+            const tPulse = (phase * 0.4 + idx * 0.33) % 1;
+            const px = 205 + (420 - 205) * tPulse;
+            const py = 219 + (ch.y + 24 - 219) * tPulse;
+            ctx.fillStyle = ch.col; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+
+            ctx.fillStyle = '#0C1E34'; ctx.fillRect(420, ch.y, 280, 48);
+            ctx.strokeStyle = ch.col; ctx.strokeRect(420, ch.y, 280, 48);
+            ctx.fillStyle = '#F8FAFC'; ctx.font = 'bold 13px monospace'; ctx.fillText(ch.name, 434, ch.y + 20);
+            ctx.fillStyle = '#94A3B8'; ctx.font = '11px monospace'; ctx.fillText(ch.status, 434, ch.y + 38);
+          });
+        }
+
+        if (overlay.classList.contains('open')) pcAnimFrame = requestAnimationFrame(drawPC);
+      };
+      drawPC();
+    }
+
+    document.getElementById('btn-close-pc').onclick = () => {
+      document.getElementById('agent-pc-overlay').classList.remove('open');
+      if (pcAnimFrame) cancelAnimationFrame(pcAnimFrame);
+      ceoAvatar.targetPos.copy(ceoAvatar.homePos);
+      ceoAvatar.isWalking = true;
+      glideCameraTo(new THREE.Vector3(0, 9.2, 16.2), new THREE.Vector3(0, 1.3, 0.6), 1.0);
+    };
+
+    // Loop de animación 60fps
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      if (camAnim.active) {
+        camAnim.elapsed += dt;
+        const p = Math.min(1, camAnim.elapsed / camAnim.duration);
+        const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+        controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+        if (p >= 1) camAnim.active = false;
+      }
+      controls.update();
+      updateHoloScreens(t);
+
+      dustPoints.rotation.y += dt * 0.025;
+
+      // 1. Núcleo neuronal de fondo (SOLO aparece cuando piensa)
+      const targetAlpha = isThinking ? 0.85 : 0.0;
+      thinkingAlpha += (targetAlpha - thinkingAlpha) * 0.08;
+      coreMat.opacity = thinkingAlpha;
+      ringMat1.opacity = thinkingAlpha * 0.55;
+      ringMat2.opacity = thinkingAlpha * 0.4;
+      thinkingGroup.rotation.y += dt * (isThinking ? 0.65 : 0.06);
+      thinkingRing1.rotation.z += dt * 0.45;
+      thinkingRing2.rotation.x -= dt * 0.35;
+      document.getElementById('thinking-badge').classList.toggle('visible', isThinking);
+
+      // 2. CEO: respiración + caminata si acompaña a un agente + seguimiento webcam
+      const ceoDist = ceoAvatar.root.position.distanceTo(ceoAvatar.targetPos);
+      if (ceoDist > 0.08) {
+        const cdir = new THREE.Vector3().subVectors(ceoAvatar.targetPos, ceoAvatar.root.position).normalize();
+        ceoAvatar.root.position.addScaledVector(cdir, dt * 6.8);
+        ceoAvatar.root.lookAt(ceoAvatar.targetPos.x, 0, ceoAvatar.targetPos.z);
+        const cstride = Math.sin(t * 14) * 0.55;
+        ceoAvatar.leftLeg.rotation.x = cstride;
+        ceoAvatar.rightLeg.rotation.x = -cstride;
+      } else {
+        ceoAvatar.root.lookAt(0, 0, -4);
+        ceoAvatar.leftLeg.rotation.x *= 0.85;
+        ceoAvatar.rightLeg.rotation.x *= 0.85;
+      }
+      const idleBreath = Math.sin(t * 2.2) * 0.025;
+      ceoAvatar.torso.position.y = 1.48 + idleBreath;
+      ceoAvatar.head.rotation.y += (ceoPoseTarget.headYaw - ceoAvatar.head.rotation.y) * 0.2;
+      ceoAvatar.head.rotation.x += (ceoPoseTarget.headPitch - ceoAvatar.head.rotation.x) * 0.2;
+      ceoAvatar.torso.rotation.z += (ceoPoseTarget.torsoLean - ceoAvatar.torso.rotation.z) * 0.18;
+      ceoAvatar.leftArm.rotation.z += (ceoPoseTarget.leftArmZ - ceoAvatar.leftArm.rotation.z) * 0.2;
+      ceoAvatar.rightArm.rotation.z += (ceoPoseTarget.rightArmZ - ceoAvatar.rightArm.rotation.z) * 0.2;
+
+      // 3. Lisa, Michael, Daniel y agentes dinámicos: movimiento con peso físico
+      [lisaAvatar, michaelAvatar, danielAvatar, ...Object.values(dynamicAvatars)].forEach((av) => {
+        const dist = av.root.position.distanceTo(av.targetPos);
+        if (dist > 0.08) {
+          av.isWalking = true;
+          const speed = Math.min(8.2, Math.max(2.2, dist * 2.5));
+          const stepBob = Math.abs(Math.sin(t * 14)) * 0.055;
+          av.bodyGroup.position.y += (stepBob - av.bodyGroup.position.y) * 0.25;
+          const dir = new THREE.Vector3().subVectors(av.targetPos, av.root.position).normalize();
+          av.root.position.addScaledVector(dir, dt * speed);
+          av.root.lookAt(av.targetPos.x, 0, av.targetPos.z);
+          const stride = Math.sin(t * 16) * 0.65;
+          av.leftLeg.rotation.x = stride;
+          av.rightLeg.rotation.x = -stride;
+          av.leftArm.rotation.x = -stride * 0.7;
+          av.rightArm.rotation.x = stride * 0.7;
+        } else {
+          av.isWalking = false;
+          const atHome = av.root.position.distanceTo(av.homePos) < 0.25;
+          if (atHome && av.startsSeated) {
+            // Sentado en su cubículo tecleando frente a los monitores
+            av.root.lookAt(av.homePos.x, 0, av.homePos.z - 2.0);
+            av.bodyGroup.position.y += (-0.32 - av.bodyGroup.position.y) * 0.12;
+            av.leftLeg.rotation.x += (-1.25 - av.leftLeg.rotation.x) * 0.12;
+            av.rightLeg.rotation.x += (-1.25 - av.rightLeg.rotation.x) * 0.12;
+            av.leftArm.rotation.x = -0.85 + Math.sin(t * 12) * 0.12;
+            av.rightArm.rotation.x = -0.85 + Math.cos(t * 13) * 0.12;
+            av.head.rotation.y = Math.sin(t * 1.4) * 0.28;
+          } else {
+            // De pie frente al CEO entregando informe / confirmación
+            av.bodyGroup.position.y += (0.0 - av.bodyGroup.position.y) * 0.12;
+            av.root.lookAt(0, 0, 3.85);
+            av.leftLeg.rotation.x *= 0.85;
+            av.rightLeg.rotation.x *= 0.85;
+            av.leftArm.rotation.x = -0.45 + Math.sin(t * 5) * 0.15;
+            av.rightArm.rotation.x = -0.45 + Math.cos(t * 5) * 0.15;
+          }
+        }
+      });
+
+      // 4. Rayo de datos y ascensor 3D
+      if (elevatorCabin) {
+        elevatorCabin.position.y += (elevatorTargetY + 1.25 - elevatorCabin.position.y) * 0.08;
+      }
+      if (beamTimer > 0) {
+        beamTimer -= dt;
+        beamMat.opacity = Math.max(0, Math.min(0.85, beamTimer));
+      } else {
+        beamMat.opacity = 0;
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 2. WEBSOCKET EN TIEMPO REAL + COMUNICACIÓN CON FASTAPI
+    // =========================================================================
+    let ws = null;
+    let manualShutdown = false;
+    const urlApiParam = new URLSearchParams(location.search).get('api');
+    const API_BASE = (urlApiParam || window.TQ_API_BASE || '').replace(/\/$/, '');
+    const WS_BASE = API_BASE
+      ? API_BASE.replace(/^http/, 'ws')
+      : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+
+    function connectWS() {
+      if (manualShutdown) return;
+      ws = new WebSocket(`${WS_BASE}/ws/office`);
+      ws.onmessage = (msg) => {
+        const ev = JSON.parse(msg.data);
+        triggerAgentAction(ev.agent, ev.action, ev.payload || {});
+        if (ev.detail) appendChatMsg('event', `[${ev.agent.toUpperCase()}] ${ev.detail}`);
+        if (ev.action === 'call_owner_whatsapp') showWhatsAppCall(ev.detail);
+      };
+      ws.onclose = () => { if (!manualShutdown) setTimeout(connectWS, 2500); };
+    }
+    connectWS();
+
+    async function hydrateOfficeState() {
+      try {
+        const st = await (await fetch(`${API_BASE}/api/office/state`)).json();
+        if (st.environment) {
+          applyFloorStyle(st.environment.floor_style);
+          const floors = st.environment.floors_count || 1;
+          const names = st.environment.floor_names || [];
+          for (let f = 2; f <= floors; f++) {
+            ensureFloorAndElevator(f, names[f - 1] || `Piso ${f}`);
+          }
+        }
+        (st.hired_agents || []).forEach((ag) => spawnDynamicAgent(ag));
+      } catch (_) {}
+    }
+    hydrateOfficeState();
+
+    document.getElementById('btn-shutdown').onclick = async () => {
+      if (!confirm('¿Seguro que deseas apagar el servicio de la Oficina 3D?')) return;
+      manualShutdown = true;
+      if (micActive && recognition) { micActive = false; try { recognition.abort(); } catch (_) {} }
+      if (camActive && videoEl.srcObject) { camActive = false; videoEl.srcObject.getTracks().forEach((t) => t.stop()); }
+      if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+      try { await fetch(`${API_BASE}/api/system/shutdown`, { method: 'POST' }); } catch (_) {}
+      if (ws) ws.close();
+      document.getElementById('sys-status').textContent = '⏻ SERVICIO APAGADO — Puedes cerrar esta pestaña.';
+      document.getElementById('sys-status').style.color = '#FCA5A5';
+      appendChatMsg('event', '[SYSTEM] Servicio apagado correctamente.');
+    };
+
+    const chatBox = document.getElementById('tab-chat');
+    function appendChatMsg(cls, text) {
+      const div = document.createElement('div');
+      div.className = `msg ${cls}`;
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    let ttsEnabled = true;
+    let isSpeakingTTS = false;
+    let isProcessingCommand = false;
+    let currentAudio = null;
+
+    const btnTtsEl = document.getElementById('btn-tts');
+    if (btnTtsEl) btnTtsEl.onclick = (e) => {
+      ttsEnabled = !ttsEnabled;
+      if (!ttsEnabled) {
+        if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        isSpeakingTTS = false;
+      }
+      e.target.classList.toggle('active', ttsEnabled);
+      e.target.textContent = ttsEnabled ? '🔊 Voz JARVIS: ON' : '🔇 Voz JARVIS: OFF';
+    };
+
+    function finishSpeaking() {
+      setTimeout(() => {
+        isSpeakingTTS = false;
+        if (micActive && recognition) {
+          try { recognition.start(); } catch (_) {}
+        }
+      }, 550);
+    }
+
+    async function speakText(text, agent = 'ceo') {
+      if (!ttsEnabled) return;
+      const cleanSpeech = text.replace(/[#*_`=\[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 480);
+      if (!cleanSpeech) return;
+
+      if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
+      isSpeakingTTS = true;
+      if (micActive && recognition) {
+        try { recognition.abort(); } catch (_) {}
+      }
+
+      try {
+        const res = await fetch(`${API_BASE}/api/tts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: cleanSpeech, agent })
+        });
+        if (!res.ok) throw new Error('TTS backend unavailable');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        currentAudio = new Audio(url);
+        currentAudio.onended = () => { URL.revokeObjectURL(url); finishSpeaking(); };
+        currentAudio.onerror = () => { URL.revokeObjectURL(url); finishSpeaking(); };
+        await currentAudio.play();
+        return;
+      } catch (_) {
+        // Respaldo con la mejor voz neuronal/natural del navegador según el agente
+        if (!('speechSynthesis' in window)) { finishSpeaking(); return; }
+        const u = new SpeechSynthesisUtterance(cleanSpeech);
+        const voices = window.speechSynthesis.getVoices();
+        const pattern = agent === 'lisa'
+          ? /salome|helena|sabina|elvira|paulina|laura|female/i
+          : (agent === 'michael' ? /gonzalo|jorge|diego|raul|carlos/i : /alvaro|pablo|natural|online/i);
+        const picked = voices.find((v) => v.lang.startsWith('es') && pattern.test(v.name))
+          || voices.find((v) => v.lang.startsWith('es'));
+        if (picked) u.voice = picked;
+        u.lang = agent === 'ceo' ? 'es-ES' : 'es-CO';
+        u.pitch = agent === 'lisa' ? 1.12 : (agent === 'michael' ? 0.98 : 0.88);
+        u.rate = 1.03;
+        u.onend = finishSpeaking;
+        u.onerror = finishSpeaking;
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    async function sendCommand(text) {
+      const clean = text.trim();
+      if (!clean || isProcessingCommand) return;
+      isProcessingCommand = true;
+      appendChatMsg('user', clean);
+      isThinking = true;
+      try {
+        const res = await fetch(`${API_BASE}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: 'ceo-local-user', message: clean, channel: 'web_3d' })
+        });
+        const data = await res.json();
+        (data.events || []).forEach((ev) => triggerAgentAction(ev.agent, ev.action, ev.payload || {}));
+        appendChatMsg('ceo', data.reply);
+        const activeAgent = (data.delegated_agents || []).includes('lisa')
+          ? 'lisa'
+          : ((data.delegated_agents || []).includes('michael') ? 'michael' : ((data.delegated_agents || []).includes('daniel') ? 'daniel' : 'ceo'));
+        speakText(data.reply, activeAgent);
+        if (data.whatsapp_call_triggered || data.hitl_required) {
+          showWhatsAppCall(data.hitl_reason || 'El CEO solicita tu confirmación por WhatsApp.');
+        }
+        refreshOfficeLogs();
+      } catch (err) {
+        appendChatMsg('event', `Error conectando con el backend: ${err}`);
+      } finally {
+        isProcessingCommand = false;
+        setTimeout(() => { isThinking = false; }, 700);
+      }
+    }
+
+    const cmdInput = document.getElementById('cmd-input');
+    document.getElementById('btn-send').onclick = () => {
+      sendCommand(cmdInput.value);
+      cmdInput.value = '';
+    };
+    cmdInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { sendCommand(cmdInput.value); cmdInput.value = ''; }
+    });
+    document.querySelectorAll('.chip').forEach((c) => {
+      c.onclick = () => sendCommand(c.dataset.cmd);
+    });
+
+    // =========================================================================
+    // 2B. GEMINI 3.8 LIVE BIDIRECCIONAL (AUDIO STREAMING COMO APP GEMINI)
+    // =========================================================================
+    let liveWs = null;
+    let liveAudioCtx = null;
+    let liveMicStream = null;
+    let liveProcessor = null;
+    let liveActive = false;
+    let nextPlayTime = 0;
+    const activeSources = [];
+
+    function stopLivePlayback() {
+      while (activeSources.length) {
+        try { activeSources.pop().stop(); } catch (_) {}
+      }
+      if (liveAudioCtx) nextPlayTime = liveAudioCtx.currentTime;
+    }
+
+    function playPCM24k(b64) {
+      if (!liveAudioCtx) return;
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const pcm16 = new Int16Array(bytes.buffer);
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) float32[i] = pcm16[i] / 32768.0;
+
+      const buf = liveAudioCtx.createBuffer(1, float32.length, 24000);
+      buf.copyToChannel(float32, 0);
+      const src = liveAudioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(liveAudioCtx.destination);
+      const now = liveAudioCtx.currentTime;
+      if (nextPlayTime < now) nextPlayTime = now;
+      src.start(nextPlayTime);
+      nextPlayTime += buf.duration;
+      activeSources.push(src);
+      src.onended = () => {
+        const idx = activeSources.indexOf(src);
+        if (idx >= 0) activeSources.splice(idx, 1);
+      };
+    }
+
+    document.getElementById('btn-gemini-live').onclick = async (e) => {
+      if (liveActive) {
+        liveActive = false;
+        e.target.classList.remove('active');
+        e.target.textContent = '✦ Gemini Live (Tiempo Real)';
+        stopLivePlayback();
+        if (liveProcessor) { liveProcessor.disconnect(); liveProcessor = null; }
+        if (liveMicStream) { liveMicStream.getTracks().forEach((t) => t.stop()); liveMicStream = null; }
+        if (liveWs) { liveWs.close(); liveWs = null; }
+        return;
+      }
+
+      try {
+        // Usar sampleRate nativo del hardware (48kHz) para que el audio 24kHz de Gemini suene cristalino y natural
+        liveAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        liveMicStream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        liveWs = new WebSocket(`${WS_BASE}/ws/gemini-live`);
+        liveActive = true;
+        e.target.classList.add('active');
+        e.target.textContent = '🟢 Gemini Live CONECTANDO...';
+
+        liveWs.onmessage = (msg) => {
+          const data = JSON.parse(msg.data);
+          if (data.type === 'ready') {
+            e.target.textContent = '🟢 Gemini Live ACTIVO (Escuchando siempre)';
+            appendChatMsg('event', '[GEMINI 3.8 LIVE] Sesión bidireccional lista. Habla libremente.');
+          } else if (data.type === 'audio' && data.data) {
+            playPCM24k(data.data);
+          } else if (data.type === 'interrupted') {
+            stopLivePlayback();
+          } else if (data.type === 'transcript' && data.text) {
+            appendChatMsg(data.role === 'user' ? 'user' : 'ceo', data.text);
+          } else if (data.type === 'error') {
+            appendChatMsg('event', `[GEMINI LIVE ERROR] ${data.message}`);
+          }
+        };
+
+        liveWs.onopen = () => {
+          const source = liveAudioCtx.createMediaStreamSource(liveMicStream);
+          liveProcessor = liveAudioCtx.createScriptProcessor(4096, 1, 1);
+          source.connect(liveProcessor);
+          liveProcessor.connect(liveAudioCtx.destination);
+          const ratio = liveAudioCtx.sampleRate / 16000;
+          liveProcessor.onaudioprocess = (ev) => {
+            if (!liveActive || !liveWs || liveWs.readyState !== 1) return;
+            const input = ev.inputBuffer.getChannelData(0);
+            const outLen = Math.floor(input.length / ratio);
+            const pcm16 = new Int16Array(outLen);
+            for (let i = 0; i < outLen; i++) {
+              const s = Math.max(-1, Math.min(1, input[Math.floor(i * ratio)]));
+              pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+            }
+            const bytes = new Uint8Array(pcm16.buffer);
+            let bin = '';
+            for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+            liveWs.send(JSON.stringify({ type: 'audio', data: btoa(bin) }));
+          };
+        };
+
+        liveWs.onclose = () => {
+          if (liveActive) document.getElementById('btn-gemini-live').click();
+        };
+      } catch (err) {
+        liveActive = false;
+        e.target.classList.remove('active');
+        e.target.textContent = '✦ Gemini Live (Tiempo Real)';
+        appendChatMsg('event', `No se pudo iniciar Gemini Live: ${err.message}`);
+      }
+    };
+
+    // =========================================================================
+    // 3. WEBCAM POSE TRACKING EN TIEMPO REAL (MEDIAPIPE)
+    // =========================================================================
+    let camActive = false;
+    let poseLandmarker = null;
+    const videoEl = document.getElementById('webcam-video');
+    const pipEl = document.getElementById('webcam-pip');
+    const camLabel = document.getElementById('cam-tracking-label');
+
+    document.getElementById('btn-cam').onclick = async (e) => {
+      if (camActive) {
+        camActive = false;
+        pipEl.classList.remove('visible');
+        e.target.classList.remove('active');
+        if (videoEl.srcObject) videoEl.srcObject.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } });
+        videoEl.srcObject = stream;
+        camActive = true;
+        pipEl.classList.add('visible');
+        e.target.classList.add('active');
+        camLabel.textContent = 'Cargando MediaPipe Pose...';
+
+        const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+        const fileset = await vision.FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        poseLandmarker = await vision.PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numPoses: 1
+        });
+        camLabel.textContent = 'Tracking Pose: ACTIVO';
+
+        const detectLoop = () => {
+          if (!camActive) return;
+          if (videoEl.readyState >= 2 && poseLandmarker) {
+            const result = poseLandmarker.detectForVideo(videoEl, performance.now());
+            if (result.landmarks && result.landmarks[0]) {
+              const lm = result.landmarks[0];
+              // 0: nariz, 11/12: hombros, 15/16: muñecas
+              const nose = lm[0], lSh = lm[11], rSh = lm[12], lWr = lm[15], rWr = lm[16];
+              const midX = (lSh.x + rSh.x) / 2;
+              ceoPoseTarget.headYaw = (0.5 - nose.x) * 2.2;
+              ceoPoseTarget.headPitch = (nose.y - 0.35) * 1.4;
+              ceoPoseTarget.torsoLean = (0.5 - midX) * 1.1;
+              ceoPoseTarget.leftArmZ = Math.max(-0.2, Math.min(2.4, (lSh.y - lWr.y) * 3.5 + 0.2));
+              ceoPoseTarget.rightArmZ = -Math.max(-0.2, Math.min(2.4, (rSh.y - rWr.y) * 3.5 + 0.2));
+            }
+          }
+          requestAnimationFrame(detectLoop);
+        };
+        detectLoop();
+      } catch (err) {
+        camLabel.textContent = 'Cámara no disponible';
+        appendChatMsg('event', `No se pudo iniciar cámara/MediaPipe: ${err.message}`);
+      }
+    };
+
+    // =========================================================================
+    // 4. RECONOCIMIENTO DE VOZ EN TIEMPO REAL (WEB SPEECH API)
+    // =========================================================================
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+    let micActive = false;
+
+    const btnMicEl = document.getElementById('btn-mic');
+    if (btnMicEl) btnMicEl.onclick = (e) => {
+      if (!SpeechRec) {
+        appendChatMsg('event', 'Tu navegador no soporta Web Speech API. Usa Chrome o Edge.');
+        return;
+      }
+      if (micActive && recognition) {
+        micActive = false;
+        recognition.stop();
+        e.target.classList.remove('active');
+        e.target.textContent = '🎙️ Hablar (Voz Real)';
+        return;
+      }
+      recognition = new SpeechRec();
+      recognition.lang = 'es-CO';
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      let lastVoiceText = '';
+      let lastVoiceTime = 0;
+
+      recognition.onresult = (event) => {
+        if (isThinking || isSpeakingTTS || isProcessingCommand) return;
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            finalTranscript += event.results[i][0].transcript;
+          }
+        }
+        finalTranscript = finalTranscript.trim();
+        const now = Date.now();
+        if (!finalTranscript) return;
+        if (finalTranscript === lastVoiceText && (now - lastVoiceTime) < 4000) return;
+        lastVoiceText = finalTranscript;
+        lastVoiceTime = now;
+        sendCommand(finalTranscript);
+      };
+      recognition.onend = () => {
+        if (micActive && !isSpeakingTTS) {
+          setTimeout(() => {
+            if (micActive && !isSpeakingTTS) {
+              try { recognition.start(); } catch (_) {}
+            }
+          }, 300);
+        }
+      };
+      micActive = true;
+      recognition.start();
+      e.target.classList.add('active');
+      e.target.textContent = '🔴 Escuchando...';
+    };
+
+    // =========================================================================
+    // 5. PANEL LATERAL, WHATSAPP SIMULADO, HITL Y OPENCLAW/t-SNE
+    // =========================================================================
+    document.getElementById('btn-drawer').onclick = () => {
+      document.getElementById('side-drawer').classList.toggle('collapsed');
+    };
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['chat', 'whatsapp', 'reports', 'openclaw'].forEach((t) => {
+          document.getElementById(`tab-${t}`).style.display = t === btn.dataset.tab ? 'flex' : 'none';
+        });
+        if (btn.dataset.tab === 'openclaw') loadOpenClawAndTSNE();
+      };
+    });
+
+    function showWhatsAppCall(reason) {
+      document.getElementById('wa-call-reason').textContent = reason;
+      document.getElementById('wa-call-banner').classList.add('visible');
+    }
+
+    document.getElementById('btn-wa-reply').onclick = async () => {
+      const msg = document.getElementById('wa-owner-reply').value.trim() || 'Confirmado, procede.';
+      const res = await fetch(`${API_BASE}/api/hitl/resolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: 'ceo-local-user', decision: 'respond', human_message: msg })
+      });
+      const data = await res.json();
+      document.getElementById('wa-call-banner').classList.remove('visible');
+      document.getElementById('wa-owner-reply').value = '';
+      appendChatMsg('ceo', data.reply);
+      speakText(data.reply);
+    };
+
+    document.getElementById('btn-sim-wa').onclick = async () => {
+      const phone = document.getElementById('sim-wa-phone').value;
+      const message = document.getElementById('sim-wa-msg').value;
+      if (!message.trim()) return;
+      const res = await fetch(`${API_BASE}/api/whatsapp/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from_phone: phone, message, is_owner_reply: false })
+      });
+      const data = await res.json();
+      document.getElementById('sim-wa-msg').value = '';
+      appendChatMsg('ceo', `[WhatsApp ${phone}] ${data.reply}`);
+      refreshOfficeLogs();
+    };
+
+    async function refreshOfficeLogs() {
+      const res = await fetch(`${API_BASE}/api/office/logs`);
+      const logs = await res.json();
+      const waList = document.getElementById('wa-outbox-list');
+      waList.innerHTML = '';
+      (logs.whatsapp_outbox || []).slice().reverse().forEach((w) => {
+        const el = document.createElement('div');
+        el.className = 'card-item';
+        el.innerHTML = `<h4>📱 ${w.mode} → ${w.to}</h4><div>${w.body}</div>`;
+        waList.appendChild(el);
+      });
+
+      const repList = document.getElementById('reports-list');
+      if (logs.reports && logs.reports.length > 0) {
+        repList.innerHTML = '';
+        logs.reports.slice().reverse().forEach((r) => {
+          const el = document.createElement('div');
+          el.className = 'card-item';
+          el.innerHTML = `<h4>🕵🏻‍♂️ Informe: ${r.competitor}</h4><div style="white-space:pre-wrap;">${r.findings.slice(0, 320)}...</div>`;
+          repList.appendChild(el);
+        });
+      }
+    }
+
+    async function loadOpenClawAndTSNE() {
+      const st = await (await fetch(`${API_BASE}/api/openclaw/status`)).json();
+      document.getElementById('openclaw-status-card').innerHTML = `
+        <h4>🦞 OpenClaw Gateway Bridge</h4>
+        <div>CLI Detectada: <b>${st.openclaw_cli_detected ? 'SÍ' : 'NO'}</b></div>
+        <div>Modo: <b>${st.mode}</b></div>
+        <div>URL: <code>${st.gateway_url}</code></div>
+      `;
+      drawTSNE();
+    }
+
+    async function drawTSNE() {
+      const data = await (await fetch(`${API_BASE}/api/analytics/tsne`)).json();
+      const canvas = document.getElementById('tsne-canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const pts = data.points || [];
+      if (pts.length === 0) {
+        ctx.fillStyle = '#94A3B8';
+        ctx.fillText('Sin conversaciones aún.', 20, 40);
+        return;
+      }
+      const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs) || 1;
+      const minY = Math.min(...ys), maxY = Math.max(...ys) || 1;
+      pts.forEach((p) => {
+        const px = 24 + ((p.x - minX) / ((maxX - minX) || 1)) * (canvas.width - 48);
+        const py = 24 + ((p.y - minY) / ((maxY - minY) || 1)) * (canvas.height - 48);
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fillStyle = p.agents.includes('lisa') ? '#38BDF8' : (p.agents.includes('michael') ? '#A855F7' : '#00E5BC');
+        ctx.fill();
+      });
+    }
+    document.getElementById('btn-refresh-tsne').onclick = drawTSNE;
+  </script>
+</body>
+</html>
