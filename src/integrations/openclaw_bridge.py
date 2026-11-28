@@ -8,7 +8,6 @@ import httpx
 from fastapi import APIRouter
 
 from src.agents.ceo_orchestrator import ceo_orchestrator
-from src.analytics.conversation_logger import log_conversation
 from src.config import settings
 from src.schemas import OpenClawCommandRequest
 
@@ -39,7 +38,7 @@ async def openclaw_status():
 
 
 @router.post("/webhook")
-async def openclaw_inbound(req: OpenClawCommandRequest):
+def openclaw_inbound(req: OpenClawCommandRequest):
     """Endpoint para que OpenClaw envíe instrucciones al CEO, Lisa o Michael."""
     prefixed = (
         req.command
@@ -51,7 +50,6 @@ async def openclaw_inbound(req: OpenClawCommandRequest):
         message=prefixed,
         channel="openclaw",
     )
-    log_conversation(req.session_id, "openclaw", req.command, res.reply, res.delegated_agents)
     return res
 
 

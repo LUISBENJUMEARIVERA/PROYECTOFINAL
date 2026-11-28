@@ -1,9 +1,14 @@
-"""Herramientas del CEO: Consulta RAG Auditada y Escalación/Llamada por WhatsApp al Dueño Humano."""
+"""Herramientas del CEO: consulta RAG auditada y escalación al dueño humano.
+
+Cada herramienta tiene un esquema Pydantic estricto (`args_schema`): el LLM está
+obligado a producir un JSON válido con esos campos para poder invocarla.
+"""
 
 from datetime import datetime, timezone
+
 from langchain_core.tools import tool
 
-from src.config import settings
+from src.channels.delivery import notify_owner, owner_channels
 from src.events import event_bus
 from src.rag.vector_store import knowledge_base
 from src.schemas import AgentVisualEvent, EscalateToHumanInput, QueryKnowledgeBaseInput
@@ -11,54 +16,61 @@ from src.schemas import AgentVisualEvent, EscalateToHumanInput, QueryKnowledgeBa
 
 @tool(args_schema=QueryKnowledgeBaseInput)
 def query_corporate_knowledge(query: str) -> str:
-    """CEO: Consulta la base de conocimiento auditada de Tecnoquímicas S.A. para verificar hechos."""
-    docs = knowledge_base.search(query, k=4)
+    """Busca en la base documental AUDITADA de Tecnoquímicas S.A. (TQ): historia, plantas y sedes,
+    marcas y portafolio, canales de atención, FAQs, talento y sostenibilidad. Úsala SIEMPRE antes de
+    afirmar cualquier dato de la empresa. Devuelve fragmentos con su fuente (URL)."""
+    try:
+        docs = knowledge_base.search(query, k=4)
+    except Exception as exc:  # noqa: BLE001 — p. ej. cuota de embeddings agotada
+        return (
+            f"ERROR_HERRAMIENTA: la base documental no respondió ({type(exc).__name__}). "
+            "Dile al usuario con amabilidad que en este momento no pudiste verificar el dato "
+            "y ofrécele la línea gratuita 018000 523339."
+        )
     if not docs:
-        return "No encontré información sobre ese tema en la base documental auditada de Tecnoquímicas S.A."
-    joined = "\n\n---\n\n".join(d.page_content for d in docs)
-    return f"Información auditada de Tecnoquímicas S.A.:\n{joined}"
+        return "SIN_RESULTADOS: no hay información sobre ese tema en la base auditada de Tecnoquímicas S.A."
+    blocks = [
+        f"[Fuente {i}: {d.metadata.get('section', 'TQ')} — {d.metadata.get('source', '')}]\n{d.page_content}"
+        for i, d in enumerate(docs, 1)
+    ]
+    return "Fragmentos auditados de Tecnoquímicas S.A.:\n\n" + "\n\n---\n\n".join(blocks)
 
 
 @tool(args_schema=EscalateToHumanInput)
-def escalate_to_human_whatsapp(
-    reason: str,
-    alleged_claim: str = "",
-    urgency: str = "alta",
-) -> str:
-    """CEO: Llama y envía alerta por WhatsApp al dueño humano cuando alguien dice algo falso o se requiere aprobación crítica."""
-    is_sim = settings.whatsapp_simulation_mode or not (
-        settings.whatsapp_api_token and settings.whatsapp_phone_number_id
-    )
-    mode = "SIMULATED_WHATSAPP_CALL" if is_sim else "PRODUCTION_WHATSAPP_ALERT"
-
+def escalate_to_human_whatsapp(reason: str, alleged_claim: str = "", urgency: str = "alta") -> str:
+    """Alerta de inmediato al DUEÑO humano por WhatsApp/Telegram. Úsala cuando alguien afirme algo
+    falso o grave sobre TQ (quiebra, cierre, sanciones, falta de registro Invima), haya una queja seria,
+    una emergencia de salud con un producto, o una decisión que el bot no debe tomar solo."""
     alert_msg = (
-        f"🚨 [LLAMADA DE ALERTA DEL CEO - URGENCIA {urgency.upper()}]\n"
+        f"🚨 *ALERTA DEL CEO VIRTUAL — urgencia {urgency.upper()}*\n"
         f"Motivo: {reason}\n"
-        + (f"Afirmación detectada: '{alleged_claim}'\n" if alleged_claim else "")
-        + "Por favor responde por este WhatsApp o en la consola 3D para darme instrucciones."
+        + (f"Lo que dijeron: \"{alleged_claim}\"\n" if alleged_claim else "")
+        + "Responde a este chat si quieres darme una instrucción."
     )
-
+    deliveries = notify_owner(alert_msg) if owner_channels() else []
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
-        "to": settings.owner_whatsapp_number,
         "body": alert_msg,
         "purpose": "ceo_human_escalation",
         "urgency": urgency,
-        "mode": mode,
-        "status": "ringing_simulated" if is_sim else "sent_live",
+        "deliveries": deliveries,
     }
-    event_bus.record_whatsapp(record)
     event_bus.emit_sync(
         AgentVisualEvent(
             agent="ceo",
             action="call_owner_whatsapp",
-            detail=f"El CEO está llamando al dueño por WhatsApp ({settings.owner_whatsapp_number}): {reason}",
+            detail=f"El CEO alerta al dueño ({urgency}): {reason}",
             payload=record,
         )
     )
-
+    delivered = [d["channel"] for d in deliveries if d.get("status") in ("sent_live", "sent_simulated")]
+    if not delivered:
+        return (
+            "ALERTA_REGISTRADA: no hay canal del dueño configurado, pero la alerta quedó en la bitácora. "
+            "Informa al usuario que el caso fue escalado al equipo directivo."
+        )
     return (
-        f"[CEO -> Dueño Humano] He iniciado una llamada/alerta por WhatsApp ({mode}) al número "
-        f"{settings.owner_whatsapp_number}. Motivo: {reason}. "
-        f"Quedo en espera de tu confirmación o instrucción directa."
+        f"ALERTA_ENVIADA al dueño por {', '.join(delivered)}. "
+        "Informa al usuario que el caso fue escalado a la dirección y que la información oficial "
+        "de TQ es la de la base auditada."
     )

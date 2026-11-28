@@ -19,7 +19,8 @@ class QueryKnowledgeBaseInput(BaseModel):
 class SendWhatsAppInput(BaseModel):
     recipient_phone: str = Field(
         ...,
-        description="Número de teléfono destino con código de país (ej. +573001234567).",
+        pattern=r"^\+?\d{8,15}$",
+        description="Número de teléfono destino con código de país, solo dígitos (ej. +573001234567).",
     )
     message_body: str = Field(
         ...,
@@ -35,7 +36,8 @@ class SendWhatsAppInput(BaseModel):
 class SendEmailInput(BaseModel):
     recipient_email: str = Field(
         ...,
-        description="Dirección de correo electrónico del destinatario.",
+        pattern=r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$",
+        description="Dirección de correo electrónico del destinatario (ej. compras@cliente.com).",
     )
     subject: str = Field(
         ...,
@@ -122,6 +124,13 @@ class AddFloorInput(BaseModel):
     floor_name: str = Field(default="Piso 2 — Nuevo Departamento", description="Nombre del nuevo piso a construir.")
 
 
+class OfficeAgentInput(BaseModel):
+    agent_name: Literal["lisa", "michael", "daniel"] = Field(
+        ...,
+        description="Agente de la oficina: lisa (comunicaciones), michael (competencia) o daniel (contrataciones).",
+    )
+
+
 # ==============================================================================
 # 2. ESQUEMAS DE API REST Y EVENTOS 3D EN TIEMPO REAL
 # ==============================================================================
@@ -144,6 +153,9 @@ class AgentVisualEvent(BaseModel):
         "stay_at_ceo",
         "ceo_walk_to_cubicle",
         "open_agent_screen",
+        "trace",
+        "hitl_request",
+        "hitl_resolved",
     ]
     detail: str = ""
     payload: dict = Field(default_factory=dict)
@@ -158,6 +170,15 @@ class ChatRequest(BaseModel):
     channel: Literal["web_3d", "whatsapp", "openclaw", "api"] = Field(default="web_3d")
 
 
+class ToolCallTrace(BaseModel):
+    """Una llamada a herramienta decidida por el LLM (Function Calling) y su resultado."""
+
+    name: str
+    args: dict = Field(default_factory=dict)
+    result_preview: str = ""
+    status: Literal["ok", "error", "pending_approval", "rejected"] = "ok"
+
+
 class ChatResponse(BaseModel):
     user_id: str
     channel: str
@@ -167,15 +188,24 @@ class ChatResponse(BaseModel):
     events: list[AgentVisualEvent] = Field(default_factory=list)
     hitl_required: bool = False
     hitl_reason: Optional[str] = None
+    hitl_code: Optional[str] = None
     whatsapp_call_triggered: bool = False
+    tool_calls: list[ToolCallTrace] = Field(default_factory=list)
+    model: str = ""
+    engine: Literal["langchain_agent", "degraded_fallback"] = "langchain_agent"
+    latency_ms: int = 0
 
 
 class HITLDecisionRequest(BaseModel):
-    user_id: str = Field(..., description="ID de sesión/teléfono donde ocurrió la pausa HITL.")
-    decision: Literal["approve", "reject", "respond"] = Field(default="respond")
+    user_id: str = Field(
+        default="",
+        description="ID de sesión (thread) donde ocurrió la pausa HITL. Opcional si se envía `code`.",
+    )
+    code: str = Field(default="", description="Código corto de la aprobación (ej. A7K2).")
+    decision: Literal["approve", "reject", "respond"] = Field(default="approve")
     human_message: str = Field(
         default="",
-        description="Instrucción o respuesta del dueño humano desde WhatsApp o la UI.",
+        description="Comentario del dueño humano (motivo del rechazo o indicación adicional).",
     )
 
 

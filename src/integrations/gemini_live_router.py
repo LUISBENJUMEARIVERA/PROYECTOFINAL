@@ -215,10 +215,17 @@ def _execute_tool(name: str, args: dict[str, Any]) -> str:
             event_bus.emit_sync(AgentVisualEvent(agent=ag, action="ceo_walk_to_cubicle", detail=f"El CEO acompaña a {ag.capitalize()} a su puesto.", payload={"target_agent": ag}))
             event_bus.emit_sync(AgentVisualEvent(agent=ag, action="open_agent_screen", detail=f"Abriendo pantalla de {ag.capitalize()}.", payload={"target_agent": ag, "notes": [], "logs": logs, "reasoning": event_bus.get_reasoning(ag), "office_state": office_state.get_snapshot()}))
             return f"Mostrando la pantalla de {ag.capitalize()} en pantalla completa."
-        if name == "send_whatsapp_message":
-            return send_whatsapp_message.invoke(args)
-        if name == "send_email_message":
-            return send_email_message.invoke(args)
+        if name in ("send_whatsapp_message", "send_email_message"):
+            # Los envíos externos pasan SIEMPRE por el agente LangChain para respetar el
+            # Human-in-the-Loop del dueño; el modo voz no puede saltarse esa aprobación.
+            from src.agents.ceo_orchestrator import ceo_orchestrator
+
+            res = ceo_orchestrator.handle_message(
+                user_id="voz-local",
+                message=f"Por favor usa {name} con estos datos exactos: {args}",
+                channel="web_3d",
+            )
+            return res.reply
         if name == "scrape_competitor_website":
             return scrape_competitor_website.invoke(args)
         if name == "generate_competitor_report":

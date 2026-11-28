@@ -1,96 +1,135 @@
-"""Aplicación principal FastAPI: API REST (/chat), WebSocket 3D (/ws/office), WhatsApp y OpenClaw."""
+"""Aplicación FastAPI: el agente como servicio web (productización — Ruta A, punto 2).
 
+Endpoints principales
+  POST /chat                 {user_id, message, channel} → respuesta JSON del agente
+  GET/POST /webhook/whatsapp WhatsApp Cloud API (ver src/channels/router.py)
+  POST /api/hitl/resolve     el dueño aprueba/rechaza un envío pausado
+  GET  /api/hitl/pending     aprobaciones pendientes
+  GET  /health               estado de cada componente (LLM, memoria, canales, RAG)
+  GET  /                     oficina 3D
+  GET  /consola              consola "tras bambalinas" (traza en vivo para la sustentación)
+  WS   /ws/office            eventos en tiempo real
+"""
+
+import asyncio
 import os
 import threading
-from pathlib import Path
+from contextlib import asynccontextmanager
+
 import edge_tts
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from src.agents.approvals import approvals
 from src.agents.ceo_orchestrator import ceo_orchestrator
-from src.analytics.conversation_logger import compute_tsne_projection, log_conversation
+from src.analytics.conversation_logger import compute_tsne_projection
+from src.channels.router import router as channels_router
+from src.channels.router import telegram_poller
 from src.config import ROOT_DIR, settings
 from src.events import event_bus
 from src.integrations.gemini_live_router import router as gemini_live_router
 from src.integrations.openclaw_bridge import router as openclaw_router
-from src.integrations.whatsapp_router import router as whatsapp_router
+from src.observability import log_info, log_warn
 from src.rag.vector_store import knowledge_base
 from src.schemas import ChatRequest, ChatResponse, HITLDecisionRequest
 from src.state.office_state import office_state
 
+
+def _status() -> dict:
+    return {
+        "llm": settings.llm_model if ceo_orchestrator.ready else "MODO CONTINGENCIA (sin LLM)",
+        "memory": ceo_orchestrator.checkpointer_kind,
+        "rag_chunks": knowledge_base.chunk_count,
+        "embeddings": knowledge_base.embeddings_name,
+        "whatsapp": "LIVE (Meta Cloud API)" if settings.whatsapp_live else "SIMULACIÓN",
+        "whatsapp_signature_check": bool(settings.whatsapp_app_secret),
+        "telegram": f"LIVE @{telegram_poller.bot_username}" if telegram_poller.bot_username else "apagado",
+        "owner_channels": [c for c, v in (("whatsapp", settings.owner_whatsapp_number), ("telegram", settings.owner_telegram_chat_id)) if v],
+        "pending_approvals": len(approvals),
+    }
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    event_bus.bind_loop(asyncio.get_running_loop())
+    telegram_poller.start()
+    st = _status()
+    bar = "═" * 64
+    log_info(bar)
+    log_info("  TECNOQUÍMICAS · CEO VIRTUAL MULTI-AGENTE (Ruta A)")
+    for k, v in st.items():
+        log_info(f"  {k:<26}{v}")
+    log_info(bar)
+    if settings.whatsapp_live and not settings.whatsapp_app_secret:
+        log_warn("WHATSAPP_APP_SECRET vacío: no se valida la firma de los webhooks de Meta.")
+    yield
+    telegram_poller.stop()
+
+
 app = FastAPI(
-    title="Tecnoquímicas CEO Multi-Agent OS — Módulo 3",
-    description="API REST productizada con LangChain, WhatsApp Webhook, OpenClaw Bridge y Oficina 3D.",
-    version="0.1.0",
+    title="Tecnoquímicas · CEO Virtual Multi-Agente — Módulo 3",
+    description="Agente LangChain (Function Calling + RAG + Human-in-the-Loop + PostgresSaver) expuesto como API REST, "
+    "integrado con WhatsApp Cloud API y Telegram.",
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-app.include_router(whatsapp_router)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(channels_router)
 app.include_router(openclaw_router)
 app.include_router(gemini_live_router)
 
-FRONTEND_INDEX = ROOT_DIR / "frontend" / "index.html"
+FRONTEND = ROOT_DIR / "frontend"
 
 
 @app.get("/", include_in_schema=False)
 async def serve_frontend():
-    if FRONTEND_INDEX.exists():
-        return FileResponse(FRONTEND_INDEX)
-    return JSONResponse({"message": "Frontend 3D no encontrado en frontend/index.html"}, status_code=404)
+    return FileResponse(FRONTEND / "index.html")
+
+
+@app.get("/consola", include_in_schema=False)
+async def serve_console():
+    return FileResponse(FRONTEND / "consola.html")
 
 
 @app.get("/health")
 async def health_check():
-    return {
-        "status": "ok",
-        "rag_chunks": knowledge_base.chunk_count,
-        "llm_model": settings.llm_model,
-        "whatsapp_mode": "SIMULATION" if settings.whatsapp_simulation_mode else "PRODUCTION",
-        "email_mode": "SIMULATION" if settings.email_simulation_mode else "PRODUCTION",
-        "openclaw_enabled": settings.openclaw_enabled,
-    }
+    return {"status": "ok" if ceo_orchestrator.ready else "degraded", **_status()}
 
 
 @app.post("/chat", response_model=ChatResponse)
-async def chat_endpoint(req: ChatRequest):
-    """Endpoint principal Ruta A: recibe mensaje e identificador de usuario/teléfono."""
-    res = ceo_orchestrator.handle_message(
-        user_id=req.user_id,
-        message=req.message,
-        channel=req.channel,
-    )
-    log_conversation(req.user_id, req.channel, req.message, res.reply, res.delegated_agents)
-    return res
+def chat_endpoint(req: ChatRequest):
+    """Endpoint principal: mensaje + identificador (teléfono/usuario) → respuesta JSON.
+
+    El `user_id` se usa como thread_id de PostgresSaver, así cada persona tiene su propia memoria.
+    Es `def` (no `async`): FastAPI lo ejecuta en un hilo y no bloquea a otros usuarios.
+    """
+    return ceo_orchestrator.handle_message(user_id=req.user_id, message=req.message, channel=req.channel)
+
+
+@app.get("/api/hitl/pending")
+async def pending_approvals():
+    return approvals.as_dict()
 
 
 @app.post("/api/hitl/resolve", response_model=ChatResponse)
-async def resolve_hitl_endpoint(req: HITLDecisionRequest):
-    """Resuelve una interrupción Human-in-the-Loop (respuesta del dueño por WhatsApp o UI)."""
+def resolve_hitl_endpoint(req: HITLDecisionRequest):
+    """Aprobación desde la consola web (alternativa a responder por WhatsApp/Telegram)."""
+    thread_id = f"web_3d:{req.user_id}" if req.user_id and ":" not in req.user_id else req.user_id
     return ceo_orchestrator.resolve_hitl(
-        user_id=req.user_id,
-        decision=req.decision,
-        human_message=req.human_message,
+        code=req.code, decision=req.decision, human_message=req.human_message, thread_id=thread_id
     )
 
 
 @app.get("/api/office/logs")
 async def get_office_logs():
-    """Devuelve bitácora de WhatsApps, correos, informes de Michael y alertas HITL."""
     return event_bus.snapshot_logs()
 
 
 @app.get("/api/office/state")
 async def get_office_state():
-    """Devuelve el estado persistente de la oficina 3D (pisos, material de piso y agentes contratados)."""
     return office_state.get_snapshot()
 
 
@@ -109,40 +148,37 @@ class TTSRequest(BaseModel):
 
 @app.post("/api/tts")
 async def synthesize_agent_voice(req: TTSRequest):
-    """Sintetiza voz neuronal diferenciada por agente (CEO JARVIS, Lisa mujer, Michael hombre)."""
+    """Voz neuronal diferenciada por agente para la oficina 3D."""
     profile = AGENT_VOICES.get(req.agent, AGENT_VOICES["ceo"])
     try:
-        comm = edge_tts.Communicate(
-            req.text,
-            voice=profile["voice"],
-            rate=profile["rate"],
-            pitch=profile["pitch"],
-        )
-        audio_chunks = bytearray()
+        comm = edge_tts.Communicate(req.text, voice=profile["voice"], rate=profile["rate"], pitch=profile["pitch"])
+        audio = bytearray()
         async for chunk in comm.stream():
             if chunk["type"] == "audio":
-                audio_chunks.extend(chunk["data"])
-        return Response(content=bytes(audio_chunks), media_type="audio/mpeg")
-    except Exception as exc:
+                audio.extend(chunk["data"])
+        return Response(content=bytes(audio), media_type="audio/mpeg")
+    except Exception as exc:  # noqa: BLE001
         return JSONResponse({"error": str(exc)}, status_code=503)
 
 
 @app.get("/api/analytics/tsne")
-async def get_tsne_analytics():
-    """Proyección t-SNE en tiempo real de las conversaciones registradas."""
+def get_tsne_analytics():
+    """Proyección t-SNE + clústeres de las conversaciones registradas."""
     return compute_tsne_projection()
 
 
-@app.post("/api/system/shutdown")
-async def shutdown_service():
-    """Apaga limpiamente el servidor FastAPI/Uvicorn desde la interfaz 3D."""
+@app.post("/api/system/shutdown", include_in_schema=False)
+async def shutdown_service(request: Request):
+    """Apaga el servidor desde la oficina 3D. Solo desde el propio equipo, nunca a través del túnel público."""
+    proxied = any(h in request.headers for h in ("cf-connecting-ip", "x-forwarded-for", "ngrok-trace-id"))
+    if proxied or (request.client and request.client.host not in ("127.0.0.1", "::1", "localhost")):
+        raise HTTPException(status_code=403, detail="Solo disponible desde el equipo local.")
     threading.Timer(0.35, lambda: os._exit(0)).start()
-    return {"status": "shutting_down", "message": "Servicio apagado correctamente."}
+    return {"status": "shutting_down"}
 
 
 @app.websocket("/ws/office")
 async def office_websocket(websocket: WebSocket):
-    """Stream en tiempo real para animar la oficina 3D (pensamiento, caminatas, reportes, llamadas)."""
     await event_bus.connect(websocket)
     try:
         while True:
