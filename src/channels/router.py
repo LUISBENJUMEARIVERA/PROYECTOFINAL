@@ -161,10 +161,26 @@ async def verify_whatsapp_webhook(
     raise HTTPException(status_code=403, detail="Token de verificación de WhatsApp inválido.")
 
 
-def _handle_whatsapp_message(sender: str, text: str, name: str, message_id: str) -> None:
+def _handle_whatsapp_message(sender: str, text: str, name: str, message_id: str, audio_id: str = "") -> None:
     whatsapp.mark_read_and_typing(message_id)
+    user = f"+{sender}" if not sender.startswith("+") else sender
     try:
-        process_inbound("whatsapp", f"+{sender}" if not sender.startswith("+") else sender, text, name)
+        if audio_id:  # nota de voz → Gemini la transcribe → el agente responde en texto Y en voz
+            from src.channels import voice
+
+            audio, mime = whatsapp.download_media(audio_id)
+            text = voice.transcribe(audio, mime)
+            log_info(f"🎤 Nota de voz de {user[-4:]} transcrita por Gemini: \"{text[:120]}\"")
+            if not text:
+                whatsapp.send_text(sender, "No logré entender el audio. ¿Me lo repites o me escribes, por favor? 🙏")
+                return
+            reply = process_inbound("whatsapp", user, text, name)
+            whatsapp.mark_read_and_typing(message_id)
+            rec = whatsapp.send_audio(sender, voice.synthesize(reply))
+            if rec["status"] == "error":
+                log_warn(f"No se pudo enviar la nota de voz: {rec.get('error')}")
+            return
+        process_inbound("whatsapp", user, text, name)
     except Exception as exc:  # noqa: BLE001 — nunca dejar al usuario sin respuesta
         log_warn(f"Error procesando WhatsApp: {type(exc).__name__}: {exc}")
         whatsapp.send_text(sender, "Tuve un inconveniente técnico procesando tu mensaje. ¿Me lo repites en un momento, por favor?")
@@ -188,6 +204,12 @@ async def receive_whatsapp_webhook(request: Request, background: BackgroundTasks
                 if msg_id and _seen.seen(msg_id):
                     continue
                 sender = msg.get("from", "")
+                if msg.get("type") == "audio":  # nota de voz
+                    background.add_task(
+                        _handle_whatsapp_message, sender, "", names.get(sender, ""), msg_id, msg["audio"]["id"]
+                    )
+                    queued += 1
+                    continue
                 if msg.get("type") == "text":
                     text = msg.get("text", {}).get("body", "")
                 elif msg.get("type") == "button":

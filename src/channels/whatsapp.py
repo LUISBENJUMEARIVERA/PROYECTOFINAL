@@ -87,6 +87,44 @@ def send_text(to: str, body: str) -> dict[str, Any]:
     return record
 
 
+def download_media(media_id: str) -> tuple[bytes, str]:
+    """Descarga un archivo recibido (p. ej. nota de voz). Devuelve (bytes, mime_type)."""
+    meta = httpx.get(
+        f"https://graph.facebook.com/{settings.whatsapp_api_version}/{media_id}", headers=_headers(), timeout=15
+    ).json()
+    resp = httpx.get(meta["url"], headers={"Authorization": f"Bearer {settings.whatsapp_api_token}"}, timeout=30)
+    resp.raise_for_status()
+    return resp.content, meta.get("mime_type", "audio/ogg")
+
+
+def send_audio(to: str, audio: bytes, mime_type: str = "audio/mpeg") -> dict[str, Any]:
+    """Sube un audio a Meta y lo envía (la respuesta hablada del CEO)."""
+    record: dict[str, Any] = {"to": to, "body": "[nota de voz]", "status": "sent_simulated"}
+    if not settings.whatsapp_live:
+        return record
+    try:
+        up = httpx.post(
+            _graph_url("media"),
+            headers={"Authorization": f"Bearer {settings.whatsapp_api_token}"},
+            data={"messaging_product": "whatsapp", "type": mime_type},
+            files={"file": ("respuesta.mp3", audio, mime_type)},
+            timeout=30,
+        )
+        up.raise_for_status()
+        resp = httpx.post(
+            _graph_url("messages"),
+            headers=_headers(),
+            json={"messaging_product": "whatsapp", "to": normalize_phone(to), "type": "audio", "audio": {"id": up.json()["id"]}},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        record["status"] = "sent_live"
+    except Exception as exc:  # noqa: BLE001
+        record["status"] = "error"
+        record["error"] = str(exc)[:200]
+    return record
+
+
 def mark_read_and_typing(message_id: str) -> None:
     """Marca el mensaje como leído (✓✓ azul) y muestra 'escribiendo…' mientras el agente piensa."""
     if not settings.whatsapp_live or not message_id:
