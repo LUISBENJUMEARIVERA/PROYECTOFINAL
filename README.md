@@ -1,169 +1,230 @@
+<div align="center">
+
 # CEO Virtual Multi-Agente · Tecnoquímicas S.A.
 
-Asistente corporativo de **Tecnoquímicas S.A.** (Cali, Valle del Cauca) que atiende por **WhatsApp** y **Telegram**. Es un agente **LangChain 1.x** con Function Calling estricto (esquemas Pydantic), RAG sobre la información auditada de la empresa, memoria persistente en **PostgreSQL** y aprobación humana (**Human-in-the-Loop**) para cualquier comunicación externa. Se expone como API REST con **FastAPI**.
+**Agente conversacional productizado para una farmacéutica del Valle del Cauca.**
+LangChain 1.x con Function Calling · RAG auditado · memoria en PostgreSQL · Human-in-the-Loop · WhatsApp en producción
 
-> Maestría · Módulo 3 — Productización, despliegue avanzado y sistemas agénticos · **Ruta A** · Vía 2 (servidor de integración propio) · Ruta transversal t-SNE.
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.165-009688?logo=fastapi&logoColor=white)
+![LangChain](https://img.shields.io/badge/LangChain-1.5-1C3C3C?logo=langchain&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini-3.5_Flash-4285F4?logo=googlegemini&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)
+![WhatsApp](https://img.shields.io/badge/WhatsApp-Cloud_API-25D366?logo=whatsapp&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-20_passing-2ea44f)
 
-- 📄 Informe técnico: [`docs/informe_tecnico.pdf`](docs/informe_tecnico.pdf) ([versión Markdown](docs/informe_tecnico.md))
-- 🗺️ Arquitectura: [`docs/arquitectura.svg`](docs/arquitectura.svg)
-- 📊 Análisis t-SNE: [`notebooks/analisis_tsne_conversaciones.ipynb`](notebooks/analisis_tsne_conversaciones.ipynb) · [`docs/tsne/RESULTADOS.md`](docs/tsne/RESULTADOS.md)
-- 🎤 Guion de la sustentación: [`docs/GUION_SUSTENTACION.md`](docs/GUION_SUSTENTACION.md)
+*Maestría · Módulo 3 — Productización, despliegue avanzado y sistemas agénticos*
+**Ruta A** (LangChain + API REST + WhatsApp) · **Vía 2** (servidor de integración propio) · **Ruta transversal t-SNE**
+
+</div>
+
+---
+
+## Contenido
+
+- [Qué resuelve](#qué-resuelve)
+- [Arquitectura](#arquitectura)
+- [Cumplimiento de la rúbrica](#cumplimiento-de-la-rúbrica)
+- [Capacidades](#capacidades)
+- [Inicio rápido](#inicio-rápido)
+- [Configuración](#configuración)
+- [Canales](#canales)
+- [API](#api)
+- [Calidad y pruebas](#calidad-y-pruebas)
+- [Análisis t-SNE](#análisis-t-sne)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Documentación](#documentación)
+- [Uso de IA en el desarrollo](#uso-de-ia-en-el-desarrollo)
+
+## Qué resuelve
+
+Tecnoquímicas recibe consultas repetitivas de distribuidores, droguerías y clientes; enfrenta rumores (quiebra, registros sanitarios) y necesita **controlar todo lo que se comunica en su nombre**. Este sistema:
+
+- responde por **WhatsApp** (número real en la Cloud API) y **Telegram** con información **verificada** de la empresa y **cita la fuente**;
+- **recuerda** a cada persona entre conversaciones y reinicios (PostgresSaver);
+- **pausa** cualquier acción externa (correo, WhatsApp a terceros, publicación en Instagram) hasta que el dueño la **aprueba desde su celular**;
+- **escala** rumores graves al dueño y **admite** lo que no sabe, en lugar de inventarlo;
+- **aprende herramientas nuevas en caliente** cuando el dueño lo autoriza.
 
 ## Arquitectura
 
-![Arquitectura](docs/arquitectura.svg)
+```mermaid
+flowchart LR
+    U(["Usuario<br/>WhatsApp · Telegram · Web"]) --> M["Meta Cloud API<br/>Telegram Bot API"]
+    M -->|"webhook HTTPS<br/>(Cloudflare Tunnel)"| API
+    subgraph Servidor["Servidor FastAPI"]
+        API["Canales<br/>firma HMAC · dedupe · 200 inmediato"] --> ORQ
+        subgraph ORQ["CEOOrchestrator · create_agent"]
+            MW["Middlewares<br/>dynamic_prompt (RAG) · Retry · Fallback<br/>ToolCallLimit · Summarization · HITL"]
+        end
+        ORQ --> T["18 herramientas<br/>args_schema Pydantic"]
+        T --> RAG[("RAG<br/>InMemoryVectorStore")]
+        ORQ <--> EV["Event bus<br/>WebSocket"]
+        EV --> UI["Oficina 3D · /consola"]
+    end
+    ORQ <-->|"Function Calling"| LLM["Gemini 3.5 Flash<br/>(respaldo Flash-Lite)"]
+    ORQ <--> PG[("Neon PostgreSQL<br/>PostgresSaver · conversation_turns")]
+    T -->|"aprobado por el dueño"| EXT["Gmail SMTP · Instagram Graph<br/>WhatsApp a terceros"]
+    ORQ -.->|"pausa HITL"| OWN(["Dueño<br/>Telegram"])
+```
 
-| Capa | Implementación |
-|---|---|
-| LLM | `init_chat_model("google_genai:gemini-3.5-flash")`, con respaldo `gemini-3.5-flash-lite` |
-| Agente | `create_agent` + middlewares: `dynamic_prompt` (RAG), `ModelRetry`, `ModelFallback`, `ToolCallLimit`, `Summarization`, `HumanInTheLoop` |
-| Herramientas | 12 `@tool` con `args_schema` Pydantic (`src/tools/`, `src/schemas.py`) |
-| RAG | `RecursiveCharacterTextSplitter` → `InMemoryVectorStore` + `gemini-embedding-001` (`src/rag/vector_store.py`) |
-| Memoria | `PostgresSaver` (Neon) por `thread_id = "<canal>:<usuario>"` |
-| Canales | WhatsApp Cloud API (webhook propio) · Telegram (long polling) · web 3D · OpenClaw |
-| Observabilidad | Logs de colores en la terminal + `/consola` en vivo por WebSocket + oficina 3D |
+El LLM **decide** qué herramienta usar mediante Function Calling: cada herramienta expone un esquema Pydantic y el modelo debe producir un JSON válido para invocarla. No hay enrutamiento por palabras clave.
 
-### Agentes
+Detalle completo, con diagramas de secuencia, modelo de datos, despliegue y modelo de amenazas: **[`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)**. Decisiones de diseño: **[`docs/decisiones/`](docs/decisiones/)**.
 
-| Agente | Herramientas |
-|---|---|
-| **CEO** | `query_corporate_knowledge` (RAG con fuente), `escalate_to_human_whatsapp` (alerta al dueño) |
-| **Lisa** · Comunicaciones | `send_whatsapp_message`, `send_email_message` → 🔐 **requieren aprobación del dueño** |
-| **Michael** · Competencia | `scrape_competitor_website`, `generate_competitor_report` |
-| **Daniel** · Oficina 3D | `hire_specialized_agent`, `hire_department_team`, `update_office_environment`, `add_office_floor_and_elevator` |
-| Oficina 3D | `summon_agent_to_ceo`, `show_agent_screen` |
+## Cumplimiento de la rúbrica
 
-## Cómo ejecutarlo
+| Requisito (Ruta A) | Implementación | Archivo |
+|---|---|---|
+| `init_chat_model` | Gemini 3.5 Flash; respaldo Flash-Lite | `src/agents/ceo_orchestrator.py` · `_build_model` |
+| `create_agent` | Grafo con 18 herramientas y 6 middlewares | `CEOOrchestrator._build_agent` |
+| `HumanInTheLoopMiddleware` | Interrumpe correo, WhatsApp a terceros e Instagram | `HITL_TOOLS` · `src/agents/approvals.py` |
+| `RecursiveCharacterTextSplitter` | Chunks de 700/120 por sección con URL de origen | `src/rag/vector_store.py` |
+| `langchain_core.vectorstores` | `InMemoryVectorStore` + `gemini-embedding-001` (caché en disco) | `src/rag/vector_store.py` |
+| `dynamic_prompt` | Inyecta contexto RAG, canal, fecha y nombre del usuario | `ceo_dynamic_prompt` |
+| `PostgresSaver` | Pool de conexiones a Neon; `thread_id = canal:usuario` | `build_checkpointer` |
+| Esquemas Pydantic | `args_schema` con validaciones (regex de teléfono y correo, rangos) | `src/schemas.py` |
+| Gestión de errores | `ERROR_HERRAMIENTA` cortés, reintentos, respaldo, modo contingencia | herramientas + middlewares |
+| API REST | `POST /chat` (mensaje + identificador → JSON) | `src/api/main.py` |
+| WhatsApp | **Vía 2**: webhook propio con firma, deduplicación y respuesta asíncrona | `src/channels/router.py` |
+| t-SNE (bonus) | Notebook ejecutado sobre 81 conversaciones reales | `notebooks/` · `docs/tsne/` |
 
-Requisitos: Python 3.12+ y [uv](https://docs.astral.sh/uv/).
+## Capacidades
+
+| Agente | Herramientas | Control |
+|---|---|---|
+| **CEO** | `query_corporate_knowledge` (RAG con fuente) · `escalate_to_human_whatsapp` | — |
+| **Lisa** · Comunicaciones | `send_email_message` (SMTP real) · `send_whatsapp_message` · `publish_instagram_post` | Aprobación del dueño |
+| **Lisa** · Estudio creativo | `create_marketing_image` (Gemini Image) · `create_promo_video` (reel narrado) | — |
+| **Michael** · Competencia | `scrape_competitor_website` (con protección SSRF) · `generate_competitor_report` | — |
+| **Daniel** · Oficina 3D | `add_office_floor_and_elevator` · `hire_specialized_agent` · `hire_department_team` · `update_office_environment` | — |
+| Oficina | `summon_agent_to_ceo` · `send_agents_to_work` · `show_agent_screen` · `send_office_photo` | — |
+| Auto-extensión | `request_new_capability` → `CREAR <ID>` → herramienta nueva cargada en caliente | Dueño + inspección AST |
+
+Además: **notas de voz** (Gemini transcribe; el agente responde también con audio en voz es-CO), memoria de largo plazo con `SummarizationMiddleware` y observabilidad en vivo (terminal, `/consola`, oficina 3D).
+
+## Inicio rápido
+
+Requisitos: Python 3.12+, [uv](https://docs.astral.sh/uv/) y, para WhatsApp real, [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
 
 ```bash
+git clone https://github.com/LUISBENJUMEARIVERA/PROYECTOFINAL.git
+cd PROYECTOFINAL
 uv sync
-copy .env.example .env      # y completa las llaves (ver abajo)
+cp .env.example .env        # completa las credenciales
 uv run uvicorn src.api.main:app --host 127.0.0.1 --port 8000
 ```
 
-En Windows también puedes hacer doble clic en `run.bat`. Busca un puerto libre y abre el navegador.
+En Windows, `run.bat` hace todo: elige un puerto libre, levanta el servidor, abre el túnel, **registra el webhook en Meta automáticamente** y abre la oficina 3D y la consola cuando el servidor está listo.
 
-- Oficina 3D: `http://127.0.0.1:8000/`
-- Consola en vivo: `http://127.0.0.1:8000/consola`
-- Estado de cada componente: `http://127.0.0.1:8000/health`
-- Documentación de la API: `http://127.0.0.1:8000/docs`
-
-Al arrancar, la terminal muestra un banner con el modelo, la memoria (PostgresSaver/MemorySaver), el RAG y el estado de WhatsApp y Telegram. Lo que no esté configurado arranca en **modo simulación**; el sistema siempre levanta.
-
-## Configuración (`.env`)
-
-Todas las variables están documentadas en [`.env.example`](.env.example). Las mínimas:
-
-| Variable | De dónde sale |
+| URL | Qué muestra |
 |---|---|
-| `GOOGLE_API_KEY` | https://aistudio.google.com/apikey |
-| `DATABASE_URL` | Neon → *Connect* → connection string (`…?sslmode=require`) |
-| `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Meta for Developers → tu app → WhatsApp → *API Setup* |
-| `WHATSAPP_APP_SECRET` | App settings → Basic → *App Secret* |
-| `WHATSAPP_VERIFY_TOKEN` | Una palabra que tú eliges (la misma va en el panel de Meta) |
-| `OWNER_WHATSAPP_NUMBER` | Tu número con código de país: recibe las aprobaciones |
-| `TELEGRAM_BOT_TOKEN` | @BotFather → `/newbot` |
-| `OWNER_TELEGRAM_CHAT_ID` | Escríbele `/id` a tu bot |
+| `/` | Oficina 3D: los agentes se mueven según lo que decide el LLM |
+| `/consola` | Traza en vivo: entrada → decisión del LLM → herramienta → salida, con latencias y aprobaciones |
+| `/health` | Estado de LLM, memoria, RAG y canales |
+| `/docs` | OpenAPI |
 
-`.env` está en `.gitignore`: nunca se sube.
+Sin credenciales, cada integración arranca en **modo simulación**: el sistema siempre levanta.
 
-## Conectar WhatsApp (Meta Cloud API)
+## Configuración
 
-1. En [developers.facebook.com](https://developers.facebook.com) crea una app tipo **Business** y agrega el producto **WhatsApp**.
-2. En *API Setup* copia el **Phone number ID** y el **access token** (el temporal dura 24 h; para uso continuo, genera el token de un *System User*). En *To*, agrega y verifica los números que podrán chatear con el número de prueba (máximo 5).
-3. Expón tu servidor local con un túnel HTTPS:
-   ```bash
-   cloudflared tunnel --url http://127.0.0.1:8000
-   ```
-   Copia la URL `https://….trycloudflare.com` que aparece.
-4. En *WhatsApp → Configuration → Webhook*: **Callback URL** = `https://<túnel>/webhook/whatsapp` y **Verify token** = el valor de `WHATSAPP_VERIFY_TOKEN`. Pulsa *Verify and save*: la terminal mostrará `Webhook de WhatsApp verificado por Meta ✔`.
-5. Suscríbete al campo **messages**.
-6. En `.env` deja `WHATSAPP_SIMULATION_MODE=false` y reinicia.
+Todas las variables están documentadas en [`.env.example`](.env.example).
 
-El webhook valida la firma `X-Hub-Signature-256`, descarta mensajes duplicados, responde 200 de inmediato y procesa en segundo plano.
+| Variable | Origen |
+|---|---|
+| `GOOGLE_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) |
+| `DATABASE_URL` | Neon → *Connect* (`…?sslmode=require`) |
+| `WHATSAPP_API_TOKEN` · `WHATSAPP_PHONE_NUMBER_ID` | Meta for Developers → WhatsApp → *API Setup* (token de *System User*) |
+| `WHATSAPP_APP_ID` · `WHATSAPP_APP_SECRET` | App settings → Basic (firma de webhooks y registro automático) |
+| `TELEGRAM_BOT_TOKEN` · `OWNER_TELEGRAM_CHAT_ID` | @BotFather · comando `/id` del bot |
+| `SMTP_*` | Gmail con contraseña de aplicación |
+| `INSTAGRAM_ACCOUNT_ID` | Cuenta Instagram Business vinculada a la página |
 
-## Conectar Telegram (respaldo, sin túnel)
+`.env` está en `.gitignore`.
 
-1. @BotFather → `/newbot` → pega el token en `TELEGRAM_BOT_TOKEN`.
-2. Reinicia el servidor y escríbele `/id` a tu bot. Pega el número en `OWNER_TELEGRAM_CHAT_ID` para recibir también ahí las aprobaciones.
+## Canales
 
-## Uso desde el chat
+**WhatsApp (Vía 2, sin N8N).** `POST /webhook/whatsapp` valida `X-Hub-Signature-256`, deduplica por `message.id`, responde 200 de inmediato y procesa en segundo plano: si tardara más de ~10 s, Meta reintentaría y el usuario recibiría duplicados. Un **vigía** compara cada minuto la URL registrada en Meta con la del túnel actual y la corrige, porque el túnel gratuito cambia de URL en cada reinicio.
+
+**Telegram.** Long polling: no necesita URL pública. Es el canal del dueño para aprobaciones y el respaldo del canal principal.
+
+**Comandos de chat**
 
 | Mensaje | Efecto |
 |---|---|
-| `/start` | Bienvenida |
-| `/nuevo` | Borra la memoria de tu conversación (thread) |
-| `/id` | Muestra tu ID de chat |
-| *(dueño)* `SI K7Q2` | Aprueba el envío pendiente con ese código |
-| *(dueño)* `NO K7Q2 motivo` | Lo rechaza; el agente se lo explica al usuario |
+| `/nuevo` | Borra la memoria del hilo |
+| `/id` | Muestra el ID de chat |
+| *(dueño)* `SI K7Q2` / `NO K7Q2 motivo` | Aprueba o rechaza una acción pausada |
+| *(dueño)* `CREAR A1B2C3` | Autoriza construir una capacidad solicitada |
 
-Si solo hay una aprobación pendiente, el dueño puede responder simplemente `sí` o `no`.
-
-## Capacidades avanzadas
-
-| Capacidad | Cómo se usa | Control |
-|---|---|---|
-| **Notas de voz** (WhatsApp) | Envía un audio. Gemini lo transcribe, el agente responde por escrito **y con nota de voz** (voz colombiana, edge-tts) | — |
-| **Foto en vivo de la oficina 3D** | "Mándame una foto de lo que estás haciendo" → `send_office_photo` captura el cuadro actual de Three.js y lo envía como imagen | Requiere la pestaña de la oficina abierta |
-| **Correo real** | `send_email_message` por SMTP (Gmail con contraseña de aplicación) | HITL: el dueño aprueba en Telegram |
-| **Publicar en Instagram** | "Lisa, publica un post sobre…" → `publish_instagram_post` diseña una tarjeta 1080×1080 y publica con Instagram Graph API | HITL + nota de demo académica añadida por código |
-| **Oficina 3D** | Daniel construye pisos con ascensor, contrata agentes, cambia materiales | — |
-| **Auto-extensión** | Si piden algo que ninguna herramienta cubre, `request_new_capability` avisa al dueño. Este responde `CREAR <ID>` y **Claude Code** (o Gemini como respaldo) escribe una herramienta LangChain nueva, que pasa una inspección AST y se carga en caliente; luego se re-ejecuta la petición original | Solo el dueño activa; lista blanca de imports; sin archivos, procesos ni `eval` |
-
-## Endpoints
+## API
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/chat` | `{user_id, message, channel}` → respuesta JSON del agente (`reply`, `tool_calls`, `hitl_required`, `latency_ms`…) |
-| GET / POST | `/webhook/whatsapp` | Verificación y mensajes de WhatsApp Cloud API |
-| POST | `/api/whatsapp/simulate` | Simula un WhatsApp entrante sin Meta |
-| GET | `/api/hitl/pending` | Aprobaciones pendientes |
-| POST | `/api/hitl/resolve` | `{code, decision: approve/reject, human_message}` |
-| GET | `/health` | Estado de LLM, memoria, RAG y canales |
-| GET | `/api/analytics/tsne` | Proyección t-SNE + clústeres en vivo |
-| GET | `/api/office/logs`, `/api/office/state` | Bitácoras y estado de la oficina 3D |
-| POST | `/api/openclaw/webhook` · GET `/api/openclaw/status` | Puente OpenClaw |
-| WS | `/ws/office` | Eventos en tiempo real (oficina 3D y consola) |
-
-Ejemplo:
+| POST | `/chat` | `{user_id, message, channel}` → `reply`, `tool_calls`, `hitl_required`, `latency_ms`, `engine` |
+| GET/POST | `/webhook/whatsapp` | Verificación y mensajes de WhatsApp Cloud API |
+| POST | `/api/whatsapp/simulate` | WhatsApp entrante simulado (pruebas sin Meta) |
+| GET · POST | `/api/hitl/pending` · `/api/hitl/resolve` | Aprobaciones Human-in-the-Loop |
+| GET | `/api/analytics/tsne` | Proyección t-SNE y clústeres en vivo |
+| WS | `/ws/office` | Eventos en tiempo real |
 
 ```bash
 curl -X POST http://127.0.0.1:8000/chat -H "Content-Type: application/json" \
   -d '{"user_id":"+573001112233","message":"¿Qué requisitos piden para ser distribuidor?","channel":"api"}'
 ```
 
-## Pruebas
+## Calidad y pruebas
 
 ```bash
 uv run pytest -v
 ```
 
+Las **20 pruebas** usan un modelo de chat guionado (incluye llamadas a herramientas), por lo que son deterministas y no consumen cuota. Cubren: elección de herramienta y uso de su resultado, memoria por hilo, errores de herramienta informados con cortesía, HITL (aprobación, rechazo, aprobación desde WhatsApp), validación Pydantic, modo contingencia, webhook (verificación, deduplicación, firma inválida), apagado bloqueado desde el túnel e inspección de seguridad de la auto-extensión.
+
+**Medido en producción** (Gemini 3.5 Flash, WhatsApp real): respuestas directas en 2–5 s; con consulta RAG, 5–9 s; flujo HITL completo, de la solicitud a la confirmación, en menos de 1 minuto incluyendo la decisión humana.
+
 ## Análisis t-SNE
 
-Cada turno queda en la tabla `conversation_turns` de PostgreSQL (y en `data/conversations_log.jsonl`). El notebook [`notebooks/analisis_tsne_conversaciones.ipynb`](notebooks/analisis_tsne_conversaciones.ipynb) los vectoriza con `gemini-embedding-001`, los proyecta con PCA y t-SNE, los agrupa con KMeans e interpreta los clústeres.
+Cada turno se registra en `conversation_turns` con canal, herramientas, resultado y latencia. El notebook vectoriza los mensajes con `gemini-embedding-001`, reduce con PCA (91,7 % de varianza en 50 componentes) y t-SNE, y agrupa con KMeans (k = 11 por silhouette).
 
-```bash
-uv run jupyter nbconvert --to notebook --execute --inplace notebooks/analisis_tsne_conversaciones.ipynb
-```
+**Hallazgo principal:** el 21 % de las respuestas era "no tengo el dato verificado", concentrado en marcas. La base de conocimiento se amplió de 27 a 127 fragmentos (`scripts/enrich_knowledge_base.py`); después del cambio, la pregunta "¿qué marcas hay?" por WhatsApp se respondió con 13 marcas, todas verificadas contra la base. Resultados: [`docs/tsne/RESULTADOS.md`](docs/tsne/RESULTADOS.md).
 
-## Estructura
+## Estructura del repositorio
 
 ```
 src/
-  api/main.py               FastAPI: /chat, /health, HITL, consola, WebSocket
-  agents/ceo_orchestrator.py  create_agent + middlewares + PostgresSaver
-  agents/approvals.py       Aprobaciones Human-in-the-Loop (códigos, SI/NO)
-  channels/                 WhatsApp (cliente + webhook), Telegram (polling), entrega
-  tools/                    Herramientas por agente (Pydantic args_schema)
-  rag/vector_store.py       Splitter + InMemoryVectorStore + embeddings Gemini
-  analytics/                Registro de conversaciones y t-SNE en vivo
-  observability.py          Logs "tras bambalinas"
-  schemas.py                Esquemas Pydantic de herramientas y API
-frontend/                   Oficina 3D (index.html) y consola en vivo (consola.html)
-data/knowledge_base.txt     Información auditada de TQ (scraping del Módulo 1)
-notebooks/                  Análisis t-SNE
-docs/                       Informe, arquitectura, guion, resultados t-SNE
-tests/                      Pruebas pytest
+├── api/main.py                 FastAPI: /chat, HITL, salud, media, WebSocket
+├── agents/
+│   ├── ceo_orchestrator.py     create_agent, middlewares, PostgresSaver
+│   ├── approvals.py            Pausas HITL con código corto
+│   └── self_extend.py          Auto-extensión: constructor, inspección AST, carga en caliente
+├── channels/                   WhatsApp, Telegram, voz, entrega, vigía del webhook
+├── tools/                      Herramientas por agente (+ generated/ aprendidas)
+├── rag/vector_store.py         Splitter + vector store + embeddings con caché
+├── analytics/                  Registro de turnos y t-SNE en vivo
+├── observability.py            Logs de terminal y traza para /consola
+└── schemas.py                  Esquemas Pydantic
+frontend/                       Oficina 3D (Three.js) y consola en vivo
+notebooks/                      Análisis t-SNE
+scripts/                        Túnel, apertura de la UI, seed y enriquecimiento de la base
+docs/                           Arquitectura, ADRs, informe técnico, t-SNE, guion
+tests/                          Pruebas pytest
 ```
+
+## Documentación
+
+| Documento | Contenido |
+|---|---|
+| [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) | Contexto, componentes, secuencias, datos, despliegue, amenazas |
+| [`docs/decisiones/`](docs/decisiones/) | Registros de decisiones de arquitectura (ADR) |
+| [`docs/informe_tecnico.pdf`](docs/informe_tecnico.pdf) | Informe técnico final unificado |
+| [`docs/tsne/RESULTADOS.md`](docs/tsne/RESULTADOS.md) | Resultados y conclusiones del análisis t-SNE |
+| [`docs/GUION_SUSTENTACION.md`](docs/GUION_SUSTENTACION.md) | Guion de la demostración en vivo |
+
+## Uso de IA en el desarrollo
+
+Este proyecto se desarrolló con asistencia de herramientas de IA generativa (Claude Code y Gemini) para programar, revisar y documentar, bajo dirección y validación del autor. Los commits asistidos lo indican con la línea `Co-Authored-By`. El propio sistema usa IA en tiempo de ejecución: Gemini como LLM del agente y, de forma opcional, Claude Code como constructor de herramientas en la auto-extensión.
+
+---
+
+<sub>Proyecto académico. No es un canal oficial de Tecnoquímicas S.A.; la información proviene de sus sitios web públicos.</sub>
