@@ -18,6 +18,7 @@ from src.channels.delivery import notify_owner, owner_channels
 from src.config import settings
 from src.events import event_bus
 from src.schemas import AgentVisualEvent
+from src.events import current_requester
 
 REQUESTS_PATH = settings.runtime_dir / "capability_requests.jsonl"
 
@@ -41,6 +42,7 @@ def request_new_capability(capability: str, user_need: str, priority: str = "med
         "user_need": user_need,
         "priority": priority,
         "status": "pendiente",
+        **(current_requester.get() or {}),  # canal y usuario que lo pidió, para responderle después
     }
     REQUESTS_PATH.parent.mkdir(parents=True, exist_ok=True)
     with REQUESTS_PATH.open("a", encoding="utf-8") as f:
@@ -52,7 +54,7 @@ def request_new_capability(capability: str, user_need: str, priority: str = "med
         notify_owner(
             f"🛠️ *Solicitud de nueva capacidad* — {req_id} (prioridad {priority})\n"
             f"Qué falta: {capability}\nQué pidió el usuario: {user_need}\n\n"
-            "Llévala a Claude Code para implementarla como nueva herramienta del agente."
+            f"Responde *CREAR {req_id}* y la IA constructora escribirá, inspeccionará y cargará la herramienta en caliente."
         )
     return (
         f"SOLICITUD_REGISTRADA {req_id}: la tarea NO se realizó porque aún no existe esa capacidad. "

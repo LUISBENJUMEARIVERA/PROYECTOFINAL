@@ -19,6 +19,9 @@ from fastapi import WebSocket
 
 from src.schemas import AgentVisualEvent
 
+# Quién está hablando en este turno (canal, user_id): lo usan herramientas que responden después.
+current_requester: contextvars.ContextVar[dict | None] = contextvars.ContextVar("current_requester", default=None)
+
 _turn_events: contextvars.ContextVar[list[AgentVisualEvent] | None] = contextvars.ContextVar(
     "turn_events", default=None
 )

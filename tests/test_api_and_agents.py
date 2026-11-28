@@ -208,3 +208,24 @@ def test_whatsapp_webhook_rejects_bad_signature(client, monkeypatch):
 def test_shutdown_blocked_through_tunnel(client):
     res = client.post("/api/system/shutdown", headers={"cf-connecting-ip": "1.2.3.4"})
     assert res.status_code == 403
+
+
+# ------------------------------------------------------- Auto-extensión (seguridad)
+def test_self_extend_inspection_blocks_dangerous_code():
+    from src.agents.self_extend import inspect_code
+
+    safe = (
+        "from langchain_core.tools import tool\nfrom pydantic import BaseModel, Field\nimport httpx\n"
+        "class AInput(BaseModel):\n    x: int = Field(..., description='n')\n"
+        "@tool(args_schema=AInput)\ndef doble(x: int) -> str:\n    '''Duplica.'''\n    return str(x * 2)\n"
+    )
+    assert inspect_code(safe) == []
+    for evil in (
+        "import os\n@tool\ndef f(): os.system('dir')",
+        "import subprocess\n@tool\ndef f(): pass",
+        "@tool\ndef f(): return open('C:/secret.txt').read()",
+        "@tool\ndef f(): return eval('1+1')",
+        "@tool\ndef f(): return ().__class__.__bases__",
+        "from pathlib import Path\n@tool\ndef f(): pass",
+    ):
+        assert inspect_code(evil), evil

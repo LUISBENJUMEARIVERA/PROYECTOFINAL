@@ -14,6 +14,8 @@ es por canal + usuario (thread_id = "whatsapp:+57…" / "telegram:123…").
 """
 
 import json
+import re
+import threading
 import time
 from collections import OrderedDict
 
@@ -83,7 +85,16 @@ def process_inbound(channel: str, user_id: str, text: str, user_name: str = "") 
         deliver(channel, user_id, reply)
         return reply
 
-    # 2) El dueño respondiendo una aprobación Human-in-the-Loop
+    # 2a) El dueño autoriza construir una capacidad nueva (auto-extensión)
+    m = re.match(r"^\s*crear\s+([A-F0-9]{6})\b", text, re.IGNORECASE)
+    if m and is_owner(channel, user_id):
+        req_id = m.group(1).upper()
+        threading.Thread(target=_build_and_retry, args=(req_id, channel, user_id), daemon=True).start()
+        reply = f"🛠️ Construyendo la capacidad {req_id}… te aviso en 1–2 minutos."
+        deliver(channel, user_id, reply)
+        return reply
+
+    # 2b) El dueño respondiendo una aprobación Human-in-the-Loop
     if is_owner(channel, user_id) and len(approvals):
         parsed = parse_owner_decision(text, approvals.codes())
         if parsed:
@@ -106,6 +117,34 @@ def process_inbound(channel: str, user_id: str, text: str, user_name: str = "") 
         log_warn(f"No se pudo entregar la respuesta por {channel}: {record.get('error')}")
     log_outbound(channel, user_id, resp.reply, resp.latency_ms)
     return resp.reply
+
+
+def _build_and_retry(req_id: str, owner_channel: str, owner_id: str) -> None:
+    """Construye la herramienta, la carga en caliente y vuelve a atender la petición original."""
+    from src.agents.self_extend import build_capability, get_request
+    from src.observability import log_hitl
+
+    log_hitl(f"Auto-extensión {req_id}: el dueño autorizó construir la capacidad")
+    ok, msg, tools = build_capability(req_id, {t.name for t in ceo_orchestrator._agent_tools()})
+    if not ok:
+        log_warn(f"Auto-extensión {req_id} falló: {msg}")
+        deliver(owner_channel, owner_id, f"❌ No se cargó la capacidad {req_id}: {msg}")
+        return
+    ceo_orchestrator.add_tools(tools)
+    names = ", ".join(t.name for t in tools)
+    log_info(f"Auto-extensión {req_id}: {msg}. Agente recargado en caliente.")
+    deliver(owner_channel, owner_id, f"✅ {msg}.\nYa está activa ({names}). Vuelvo a atender la petición original…")
+
+    req = get_request(req_id) or {}
+    if req.get("channel") and req.get("user_id"):
+        resp = ceo_orchestrator.handle_message(
+            user_id=req["user_id"],
+            channel=req["channel"],
+            message=f"(Ya aprendiste una nueva habilidad: {names}.) Atiende ahora mi solicitud anterior: {req['user_need']}",
+        )
+        text = f"🆕 ¡Acabo de aprender una nueva habilidad para ayudarte!\n\n{resp.reply}"
+        deliver(req["channel"], req["user_id"], text)
+        log_outbound(req["channel"], req["user_id"], text, resp.latency_ms)
 
 
 # ----------------------------------------------------------------- WhatsApp

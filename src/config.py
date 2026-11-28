@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     ollama_base_url: str = "http://localhost:11434"
     embeddings_model: str = "models/gemini-embedding-001"
+    # Modelo que escribe herramientas nuevas (auto-extensión). Si `claude` (Claude Code CLI) está
+    # instalado, se usa Claude en su lugar.
+    builder_model: str = "google_genai:gemini-3.8-flash"
 
     # --- Persistencia (PostgresSaver + registro de conversaciones) ----------
     database_url: str = ""

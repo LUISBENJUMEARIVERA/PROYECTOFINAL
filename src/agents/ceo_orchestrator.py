@@ -44,7 +44,7 @@ from src.agents.approvals import PendingApproval, approvals
 from src.analytics.conversation_logger import log_turn
 from src.channels.delivery import deliver, notify_owner, owner_channels
 from src.config import settings
-from src.events import event_bus
+from src.events import current_requester, event_bus
 from src.observability import (
     log_hitl,
     log_inbound,
@@ -242,6 +242,20 @@ class CEOOrchestrator:
         self.model_name = settings.llm_model.split(":", 1)[-1]
         self._agent: Any = None
         self._thread_locks: dict[str, threading.Lock] = defaultdict(threading.Lock)
+        # Herramientas que el agente aprendió en sesiones anteriores (auto-extensión).
+        from src.agents.self_extend import load_generated_tools
+
+        CEO_TOOLS.extend(load_generated_tools({t.name for t in CEO_TOOLS}))
+        self._build_agent()
+
+    @staticmethod
+    def _agent_tools() -> list[Any]:
+        return list(CEO_TOOLS)
+
+    def add_tools(self, tools: list[Any]) -> None:
+        """Carga herramientas nuevas en caliente: reconstruye el grafo sin reiniciar el servidor.
+        La memoria no se pierde porque vive en el checkpointer (PostgreSQL)."""
+        CEO_TOOLS.extend(t for t in tools if t.name not in {x.name for x in CEO_TOOLS})
         self._build_agent()
 
     # ------------------------------------------------------------------ build
@@ -299,6 +313,7 @@ class CEOOrchestrator:
         thread_id = f"{channel}:{user_id}"
         t0 = time.perf_counter()
         event_bus.reset_turn_events()
+        current_requester.set({"channel": channel, "user_id": user_id})
         log_inbound(channel, user_id, message)
         self._emit("system", "thinking_start", "El CEO está analizando la instrucción…")
 
