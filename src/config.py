@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     whatsapp_api_token: str = ""
     whatsapp_phone_number_id: str = ""
     whatsapp_app_secret: str = ""
+    whatsapp_app_id: str = ""  # para que scripts/tunnel.py actualice el webhook en Meta solo
     whatsapp_api_version: str = "v21.0"
     # Número del dueño humano: recibe las aprobaciones Human-in-the-Loop.
     owner_whatsapp_number: str = ""

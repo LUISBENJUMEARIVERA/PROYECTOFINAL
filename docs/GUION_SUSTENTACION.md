@@ -12,9 +12,8 @@ Ten abiertos en pestañas, sin mostrarlos todavía: VS Code con `src/agents/ceo_
 ## Checklist de la mañana (hacer 60–30 min antes)
 
 - [ ] **Token de Meta**: usamos un token permanente de *System User*, así que no vence. Compruébalo en `/health` → `whatsapp: LIVE`.
-- [ ] **Arrancar el servidor** con `run.bat` y anotar el puerto.
-- [ ] **Arrancar el túnel:** `cloudflared tunnel --url http://127.0.0.1:<puerto>`. Copiar la URL `https://….trycloudflare.com` (cambia cada vez que se reinicia el túnel).
-- [ ] **Actualizar la URL del webhook** en Meta (WhatsApp → *Configuration*): `https://<túnel>/webhook/whatsapp`, mismo verify token → *Verify and save*. En la terminal debe salir `Webhook de WhatsApp verificado por Meta ✔`.
+- [ ] **Conectar el portátil a los datos del celular** (hotspot), no al wifi de la universidad.
+- [ ] **Doble clic en `run.bat`.** Abre el servidor, la consola y, en otra ventana, el túnel. El túnel **actualiza solo el webhook en Meta**: espera ver `Webhook en Meta: ✔ ACTUALIZADO EN META` en la ventana del túnel y `Webhook de WhatsApp verificado por Meta ✔` en la del servidor. Si sale ✗, cierra la ventana del túnel y vuelve a correr `uv run python scripts\tunnel.py 8000`.
 - [ ] Comprobar `/health`: `status: ok`, `llm: google_genai:gemini-3.5-flash`, `memory: PostgresSaver`, `whatsapp: LIVE`, `telegram: LIVE @…`, `owner_channels: ['telegram']` (las aprobaciones llegan a tu Telegram, porque tu SIM es el número del bot).
 - [ ] **Mensaje de calentamiento** desde tu celular: "Hola" → debe responder en menos de 6 s. (Despierta a Neon y al modelo.)
 - [ ] Probar una aprobación completa (correo de prueba → `SI CÓDIGO`) y luego escribir `/nuevo` para limpiar la memoria.

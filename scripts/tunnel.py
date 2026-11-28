@@ -46,6 +46,27 @@ for line in proc.stdout:
                 subprocess.run("clip", input=webhook, text=True, check=False)
             except Exception:  # noqa: BLE001
                 pass
+            # Actualiza el webhook en Meta automáticamente (token de app = APP_ID|APP_SECRET).
+            auto = "no configurado (falta WHATSAPP_APP_ID o WHATSAPP_APP_SECRET)"
+            if settings.whatsapp_app_id and settings.whatsapp_app_secret:
+                import time
+
+                import httpx
+
+                time.sleep(4)  # da tiempo a que el túnel propague antes de que Meta lo verifique
+                resp = httpx.post(
+                    f"https://graph.facebook.com/{settings.whatsapp_api_version}/{settings.whatsapp_app_id}/subscriptions",
+                    params={"access_token": f"{settings.whatsapp_app_id}|{settings.whatsapp_app_secret}"},
+                    data={
+                        "object": "whatsapp_business_account",
+                        "callback_url": webhook,
+                        "verify_token": settings.whatsapp_verify_token,
+                        "fields": "messages",
+                    },
+                    timeout=30,
+                )
+                auto = "✔ ACTUALIZADO EN META" if resp.status_code == 200 else f"✗ Meta respondió {resp.text[:150]}"
+            print(f"\n  Webhook en Meta: {auto}")
             print("\n" + "=" * 70)
             print("  TÚNEL PÚBLICO LISTO")
             print(f"  Callback URL (ya copiada al portapapeles):\n    {webhook}")
