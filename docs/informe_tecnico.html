@@ -1,0 +1,518 @@
+<!doctype html><html lang='es'><head><meta charset='utf-8'><title>Informe técnico — CEO Virtual TQ</title><style>
+@page{size:A4;margin:22mm 18mm 20mm 18mm}
+body{font-family:'Segoe UI',Georgia,serif;font-size:10.6pt;line-height:1.5;color:#1e293b}
+h2{font-size:15pt;color:#1e3a8a;border-bottom:2px solid #1e3a8a;padding-bottom:3px;margin-top:26px;page-break-after:avoid}
+h3{font-size:12pt;color:#334155;margin-top:16px;page-break-after:avoid}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:9.2pt;page-break-inside:avoid}
+th{background:#e2e8f0;text-align:left}th,td{border:1px solid #cbd5e1;padding:5px 7px;vertical-align:top}
+code{font-family:Consolas,monospace;font-size:8.9pt;background:#f1f5f9;padding:0 3px;border-radius:3px}
+.cover{height:245mm;display:flex;flex-direction:column;justify-content:center;page-break-after:always}
+.cover h1{font-size:26pt;color:#1e3a8a;margin:0 0 10px}.cover .sub{font-size:13pt;color:#475569}
+.cover .meta{margin-top:50px;font-size:11pt;line-height:1.9}
+.toc{page-break-after:always}.toc li{margin:6px 0;font-size:11.5pt}.toc a{color:#1e293b;text-decoration:none}
+.fig{text-align:center;page-break-inside:avoid} h2[id^='4-']{page-break-before:always}.fig svg{width:100%;height:auto;max-height:225mm}
+.cap{font-size:9pt;color:#64748b;font-style:italic}
+</style></head><body>
+<section class='cover'><div class='sub'>Maestría · Módulo 3 — Productización, Despliegue Avanzado y Sistemas Agénticos</div>
+<h1>CEO Virtual Multi-Agente de Tecnoquímicas S.A.</h1>
+<div class='sub'>Informe técnico final unificado</div>
+<div class='meta'><b>Ruta:</b> A — LangChain, API REST (FastAPI) y WhatsApp<br><b>Integración:</b> Vía 2 — servidor de integración propio (+ Telegram de respaldo)<br><b>Componente transversal:</b> análisis t-SNE de conversaciones<br><b>Modelo:</b> Gemini 3.5 Flash con Function Calling<br><b>Fecha:</b> noviembre de 2026</div></section>
+<section class='toc'><h2>Índice</h2><ul style='list-style:none;padding-left:0'><li><a href='#1-problema-y-solucion'>1. Problema y solución</a></li><li><a href='#2-evolucion-arquitectonica-modulo-2-modulo-3'>2. Evolución arquitectónica: Módulo 2 → Módulo 3</a></li><li><a href='#3-integracion-con-el-canal-n8n-vs-servidor-propio'>3. Integración con el canal: N8N vs. servidor propio</a></li><li><a href='#4-diagrama-end-to-end'>4. Diagrama end-to-end</a></li><li><a href='#5-seguridad-y-operacion'>5. Seguridad y operación</a></li><li><a href='#6-analisis-t-sne-de-conversaciones-ruta-transversal-a'>6. Análisis t-SNE de conversaciones (Ruta transversal A)</a></li><li><a href='#7-pruebas'>7. Pruebas</a></li><li><a href='#8-limitaciones-y-trabajo-futuro'>8. Limitaciones y trabajo futuro</a></li></ul></section>
+<h2 id="1-problema-y-solucion">1. Problema y solución</h2>
+<p><strong>Empresa.</strong> Tecnoquímicas S.A. (TQ) es una farmacéutica con casa matriz en Cali (Valle del Cauca), plantas en Valle del Cauca, Cauca y El Salvador, y operación en nueve países. Atiende a la vez a consumidores, droguerías, distribuidores, aspirantes a empleo y prensa.</p>
+<p><strong>Necesidad.</strong> Tres problemas concretos que vimos durante el web scraping del Módulo 1:</p>
+<ol>
+<li><strong>Consultas repetitivas.</strong> Requisitos para ser distribuidor, sedes, marcas, hojas de vida, canales de queja. La información existe en sus portales, pero está dispersa.</li>
+<li><strong>Rumores y afirmaciones falsas.</strong> Que la empresa "quebró", que un producto "no tiene registro". Un bot que responda sin verificar empeora el problema. Uno que verifique y además <strong>alerte a la dirección</strong> lo contiene.</li>
+<li><strong>Comunicaciones externas.</strong> Enviar un correo o un WhatsApp a un cliente en nombre de la empresa es una acción con riesgo reputacional y legal. No puede quedar a criterio de un LLM sin control.</li>
+</ol>
+<p><strong>Solución.</strong> Un "CEO virtual" al que se le escribe por <strong>WhatsApp</strong> (o por <strong>Telegram</strong>, como respaldo). Dirige un equipo de agentes especializados:</p>
+<table>
+<thead>
+<tr>
+<th>Agente</th>
+<th>Rol</th>
+<th>Herramientas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CEO</td>
+<td>Responde con datos auditados, escala casos graves</td>
+<td><code>query_corporate_knowledge</code>, <code>escalate_to_human_whatsapp</code></td>
+</tr>
+<tr>
+<td>Lisa</td>
+<td>Comunicaciones externas (<strong>requieren aprobación humana</strong>)</td>
+<td><code>send_whatsapp_message</code>, <code>send_email_message</code></td>
+</tr>
+<tr>
+<td>Michael</td>
+<td>Inteligencia competitiva</td>
+<td><code>scrape_competitor_website</code>, <code>generate_competitor_report</code></td>
+</tr>
+<tr>
+<td>Daniel</td>
+<td>Contrataciones y oficina 3D</td>
+<td><code>hire_specialized_agent</code>, <code>hire_department_team</code>, <code>update_office_environment</code>, <code>add_office_floor_and_elevator</code></td>
+</tr>
+<tr>
+<td>Oficina 3D</td>
+<td>Animación de la interfaz</td>
+<td><code>summon_agent_to_ceo</code>, <code>show_agent_screen</code></td>
+</tr>
+</tbody>
+</table>
+<p>El dueño humano recibe en su celular cada solicitud de envío externo con un código corto y la aprueba o rechaza con un mensaje (<code>SI K7Q2</code> / <code>NO K7Q2 motivo</code>). Cada conversación queda registrada para analizar, con t-SNE, qué piden realmente los usuarios y dónde falla el bot.</p>
+<hr />
+<h2 id="2-evolucion-arquitectonica-modulo-2-modulo-3">2. Evolución arquitectónica: Módulo 2 → Módulo 3</h2>
+<h3 id="21-del-enrutador-al-function-calling-estricto">2.1 Del enrutador al Function Calling estricto</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Módulo 2</th>
+<th>Módulo 3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Decisión de la herramienta</td>
+<td>Enrutador por texto libre / palabras clave ("si el mensaje contiene <em>correo</em> → Lisa")</td>
+<td>El LLM decide con <strong>Function Calling</strong>: elige la herramienta y produce un JSON con sus argumentos</td>
+</tr>
+<tr>
+<td>Validación</td>
+<td>Ninguna (regex sobre el texto)</td>
+<td>Cada herramienta tiene <code>args_schema</code> Pydantic → JSON Schema; argumentos inválidos se rechazan y el modelo corrige</td>
+</tr>
+<tr>
+<td>Interfaz</td>
+<td>Script de Streamlit</td>
+<td>Servicio web <strong>FastAPI</strong> (<code>POST /chat</code>) + webhook de WhatsApp + Telegram</td>
+</tr>
+<tr>
+<td>Memoria</td>
+<td>En memoria del proceso</td>
+<td><strong>PostgresSaver</strong> en PostgreSQL (Neon), por <code>thread_id</code></td>
+</tr>
+<tr>
+<td>Acciones críticas</td>
+<td>Se ejecutaban directamente</td>
+<td><strong>HumanInTheLoopMiddleware</strong> pausa el grafo hasta que el dueño apruebe</td>
+</tr>
+<tr>
+<td>Fallos</td>
+<td>El bot se caía o inventaba</td>
+<td>Herramientas devuelven <code>ERROR_HERRAMIENTA</code>, reintentos, modelo de respaldo, modo contingencia</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Por qué importa.</strong> Con el enrutador, "no le envíes correo a nadie, solo dime el correo de servicio al cliente" disparaba a Lisa porque contiene la palabra <em>correo</em>. Con Function Calling el modelo entiende la intención. Y los esquemas Pydantic garantizan que, si decide enviar, el destinatario sea un correo válido (<code>pattern</code> en <code>SendEmailInput.recipient_email</code>) o un teléfono de 8 a 15 dígitos (<code>SendWhatsAppInput.recipient_phone</code>).</p>
+<h3 id="22-componentes-exigidos-y-donde-estan">2.2 Componentes exigidos y dónde están</h3>
+<table>
+<thead>
+<tr>
+<th>Componente LangChain</th>
+<th>Archivo</th>
+<th>Uso concreto</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>init_chat_model</code></td>
+<td><code>src/agents/ceo_orchestrator.py</code> → <code>_build_model()</code></td>
+<td>Crea Gemini 3.5 Flash (<code>google_genai:gemini-3.5-flash</code>) y el respaldo Flash-Lite. Proveedor intercambiable por <code>.env</code> (<code>openai:…</code>, <code>ollama:…</code>)</td>
+</tr>
+<tr>
+<td><code>create_agent</code></td>
+<td><code>ceo_orchestrator.py</code> → <code>CEOOrchestrator._build_agent()</code></td>
+<td>Agente con 12 herramientas, middlewares, checkpointer y <code>context_schema=CEOContext</code> (canal y nombre del usuario)</td>
+</tr>
+<tr>
+<td><code>HumanInTheLoopMiddleware</code></td>
+<td><code>ceo_orchestrator.py</code> → <code>_build_agent()</code> (constante <code>HITL_TOOLS</code>)</td>
+<td><code>interrupt_on</code> para <code>send_whatsapp_message</code> y <code>send_email_message</code>, decisiones <code>approve</code>/<code>reject</code></td>
+</tr>
+<tr>
+<td><code>RecursiveCharacterTextSplitter</code></td>
+<td><code>src/rag/vector_store.py</code> → <code>CorporateKnowledgeBase</code></td>
+<td><code>chunk_size=700</code>, <code>chunk_overlap=120</code>, aplicado por sección del documento (conserva la URL de origen como metadato)</td>
+</tr>
+<tr>
+<td><code>langchain_core.vectorstores</code> + embeddings</td>
+<td><code>vector_store.py</code></td>
+<td><code>InMemoryVectorStore</code> con <code>GoogleGenerativeAIEmbeddings</code> (<code>gemini-embedding-001</code>), con caché en disco (<code>CachedEmbeddings</code>)</td>
+</tr>
+<tr>
+<td><code>dynamic_prompt</code></td>
+<td><code>ceo_orchestrator.py</code> → <code>ceo_dynamic_prompt()</code></td>
+<td>En cada llamada al modelo arma el system prompt: reglas, fecha y hora en Cali, estilo según el canal y los 3 fragmentos RAG más cercanos al último mensaje</td>
+</tr>
+<tr>
+<td><code>PostgresSaver</code></td>
+<td><code>ceo_orchestrator.py</code> → <code>build_checkpointer()</code></td>
+<td>Sobre un <code>psycopg_pool.ConnectionPool</code> con <code>check_connection</code>, porque Neon suspende las conexiones inactivas. <code>saver.setup()</code> crea las tablas. Si no hay base de datos, cae a <code>MemorySaver</code> y avisa</td>
+</tr>
+<tr>
+<td>Esquemas Pydantic</td>
+<td><code>src/schemas.py</code></td>
+<td><code>QueryKnowledgeBaseInput</code>, <code>SendWhatsAppInput</code>, <code>SendEmailInput</code>, <code>ScrapeCompetitorInput</code>, <code>CompetitorReportInput</code>, <code>EscalateToHumanInput</code>, <code>HireAgentInput</code>, <code>HireDepartmentInput</code>, <code>UpdateEnvironmentInput</code>, <code>AddFloorInput</code>, <code>OfficeAgentInput</code></td>
+</tr>
+</tbody>
+</table>
+<p>Middlewares adicionales del agente: <code>ModelRetryMiddleware</code> (2 reintentos con backoff ante 429/503), <code>ModelFallbackMiddleware</code> (cambia a Flash-Lite si el principal falla), <code>ToolCallLimitMiddleware(run_limit=8)</code> (evita bucles) y <code>SummarizationMiddleware</code> (resume la conversación al pasar de 40 mensajes y conserva los últimos 16: memoria de largo plazo sin desbordar el contexto).</p>
+<h3 id="23-gestion-de-errores-cuatro-capas">2.3 Gestión de errores (cuatro capas)</h3>
+<ol>
+<li><strong>En la herramienta.</strong> Cada tool atrapa sus excepciones y devuelve un texto que empieza por <code>ERROR_HERRAMIENTA</code> (o <code>SIN_RESULTADOS</code>) con la instrucción de disculparse y ofrecer una alternativa. Ejemplo real de <code>query_corporate_knowledge</code>: <em>"…dile al usuario con amabilidad que en este momento no pudiste verificar el dato y ofrécele la línea gratuita 018000 523339"</em>. La regla 3 del prompt refuerza ese comportamiento.</li>
+<li><strong>En el modelo.</strong> Reintentos con backoff exponencial y modelo de respaldo.</li>
+<li><strong>En el agente.</strong> Si el grafo lanza una excepción, <code>handle_message</code> responde en <strong>modo contingencia</strong> (<code>_degraded</code>): el fragmento auditado más cercano más la línea de atención, marcado <code>engine="degraded_fallback"</code>. Lo verificamos hoy con un modelo retirado por Google: el bot nunca se quedó callado.</li>
+<li><strong>En el canal.</strong> Si falla el procesamiento de un WhatsApp, <code>_handle_whatsapp_message</code> le envía al usuario un mensaje de disculpa. El poller de Telegram reintenta con backoff hasta 30 s.</li>
+</ol>
+<h3 id="24-productizacion-api-rest">2.4 Productización: API REST</h3>
+<p><code>POST /chat</code> recibe <code>{"user_id": "+573001112233", "message": "…", "channel": "whatsapp|telegram|web_3d|api|openclaw"}</code> y devuelve un JSON (<code>ChatResponse</code>) con <code>reply</code>, <code>tool_calls</code> (nombre, argumentos y estado de cada llamada), <code>hitl_required</code>, <code>hitl_code</code>, <code>latency_ms</code>, <code>model</code> y <code>engine</code>. El <code>thread_id</code> de PostgresSaver es <code>"&lt;canal&gt;:&lt;user_id&gt;"</code>: el mismo número tiene memoria propia, separada por canal. El endpoint es <code>def</code> (no <code>async</code>), así FastAPI lo corre en el pool de hilos y un usuario lento no bloquea a los demás. Además, un <code>threading.Lock</code> por <code>thread_id</code> serializa los mensajes seguidos de una misma persona.</p>
+<p>Otros endpoints: <code>GET /health</code>, <code>GET /api/hitl/pending</code>, <code>POST /api/hitl/resolve</code>, <code>GET /api/analytics/tsne</code>, <code>GET/POST /webhook/whatsapp</code>, <code>POST /api/whatsapp/simulate</code>, <code>WS /ws/office</code>, <code>GET /consola</code> y <code>GET /</code> (oficina 3D).</p>
+<hr />
+<h2 id="3-integracion-con-el-canal-n8n-vs-servidor-propio">3. Integración con el canal: N8N vs. servidor propio</h2>
+<p><strong>Elegimos la Vía 2 (servidor de integración propio en FastAPI)</strong> por estas razones técnicas:</p>
+<table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Servidor propio</th>
+<th>N8N</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Responder 200 a Meta en &lt; 10 s (si no, Meta reintenta y el usuario recibe duplicados)</td>
+<td>El webhook encola el trabajo en <code>BackgroundTasks</code> y responde de inmediato</td>
+<td>Hay que diseñar el flujo con respuesta temprana; el nodo HTTP al agente suele esperar al LLM</td>
+</tr>
+<tr>
+<td>Deduplicación de reintentos</td>
+<td><code>_SeenIds</code> por <code>message.id</code> en memoria</td>
+<td>Requiere almacenamiento adicional en el flujo</td>
+</tr>
+<tr>
+<td>Seguridad del webhook</td>
+<td>Firma <code>X-Hub-Signature-256</code> validada con HMAC-SHA256 y <code>compare_digest</code></td>
+<td>Posible, con nodo de código adicional</td>
+</tr>
+<tr>
+<td>HITL que <strong>reanuda el grafo</strong></td>
+<td>El dueño responde "SI CÓDIGO" por el mismo webhook → <code>Command(resume=…)</code> sobre el mismo <code>thread_id</code> → la respuesta se entrega al usuario original</td>
+<td>Exige un segundo flujo que llame a un endpoint de reanudación y correlacione el usuario</td>
+</tr>
+<tr>
+<td>Latencia</td>
+<td>Un salto menos (Meta → API)</td>
+<td>Meta → N8N → API → N8N → Meta</td>
+</tr>
+<tr>
+<td>Piezas que operar</td>
+<td>Un proceso</td>
+<td>N8N + base de datos de N8N + API</td>
+</tr>
+<tr>
+<td>Indicador "escribiendo…" y ✓✓ azul</td>
+<td><code>mark_read_and_typing()</code> antes de pensar</td>
+<td>Nodo HTTP adicional</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Cuándo N8N sería mejor (honestamente):</strong> si el equipo no programa, si se necesitan muchos conectores de negocio (CRM, hojas de cálculo, correo marketing) que N8N ya trae, o si el negocio quiere modificar el flujo visualmente sin desplegar código. Para esta solución, el núcleo es el agente y su control de estado (interrupts), y eso vive mejor en código.</p>
+<p><strong>Telegram como respaldo.</strong> El bot de Telegram usa <em>long polling</em> (<code>getUpdates</code> con <code>timeout=25</code>). No necesita URL pública ni túnel, así funciona aunque el túnel o Meta fallen durante la demostración. Comparte agente, herramientas y aprobaciones con WhatsApp.</p>
+<hr />
+<h2 id="4-diagrama-end-to-end">4. Diagrama end-to-end</h2>
+<div class='fig'><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 1390" width="1100" height="1390" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+    </marker>
+    <style>
+      .box{fill:#ffffff;stroke:#334155;stroke-width:1.4}
+      .grp{fill:#f8fafc;stroke:#94a3b8;stroke-width:1.2;stroke-dasharray:5 4}
+      .core{fill:#eef2ff;stroke:#4338ca;stroke-width:1.6}
+      .llm{fill:#fdf4ff;stroke:#a21caf;stroke-width:1.6}
+      .db{fill:#ecfdf5;stroke:#047857;stroke-width:1.5}
+      .hitl{fill:#fef2f2;stroke:#b91c1c;stroke-width:1.5}
+      .ch{fill:#f0f9ff;stroke:#0369a1;stroke-width:1.5}
+      .t{font-size:14px;fill:#0f172a;font-weight:600}
+      .s{font-size:11.5px;fill:#334155}
+      .m{font-size:11px;fill:#475569;font-family:Consolas, monospace}
+      .h{font-size:12px;fill:#64748b;font-weight:700;letter-spacing:.06em}
+      .ln{stroke:#334155;stroke-width:1.4;fill:none;marker-end:url(#a)}
+      .lr{stroke:#b91c1c;stroke-width:1.4;fill:none;marker-end:url(#r);stroke-dasharray:6 4}
+      .lg{stroke:#047857;stroke-width:1.3;fill:none;marker-end:url(#a);stroke-dasharray:3 3}
+    </style>
+  </defs>
+
+  <rect width="1100" height="1390" fill="#ffffff"/>
+  <text x="550" y="34" text-anchor="middle" font-size="20" font-weight="700" fill="#0f172a">CEO Virtual de Tecnoquímicas S.A. — Arquitectura end-to-end (Ruta A)</text>
+  <text x="550" y="56" text-anchor="middle" class="s">Usuario → Canal → Gateway/API → Agente LangChain → LLM + Herramientas → Memoria → Retorno por el mismo canal</text>
+
+  <!-- 1. Usuarios -->
+  <text x="30" y="92" class="h">1 · USUARIOS</text>
+  <rect x="140" y="100" width="300" height="56" rx="10" class="box"/>
+  <text x="290" y="123" text-anchor="middle" class="t">📱 Usuario (cliente / profesor)</text>
+  <text x="290" y="142" text-anchor="middle" class="s">escribe por WhatsApp o Telegram</text>
+  <rect x="760" y="100" width="300" height="56" rx="10" class="hitl"/>
+  <text x="910" y="123" text-anchor="middle" class="t">📱 Dueño (aprobador humano)</text>
+  <text x="910" y="142" text-anchor="middle" class="m" font-size="10">OWNER_WHATSAPP_NUMBER · OWNER_TELEGRAM_CHAT_ID</text>
+
+  <!-- 2. Canales -->
+  <text x="30" y="192" class="h">2 · CANALES</text>
+  <rect x="60" y="200" width="250" height="62" rx="10" class="ch"/>
+  <text x="185" y="224" text-anchor="middle" class="t">WhatsApp Cloud API (Meta)</text>
+  <text x="185" y="244" text-anchor="middle" class="s">webhook POST + Graph API /messages</text>
+  <rect x="340" y="200" width="250" height="62" rx="10" class="ch"/>
+  <text x="465" y="224" text-anchor="middle" class="t">Telegram Bot API</text>
+  <text x="465" y="244" text-anchor="middle" class="s">getUpdates (long polling)</text>
+  <line x1="240" y1="156" x2="200" y2="198" class="ln"/>
+  <line x1="340" y1="156" x2="440" y2="198" class="ln"/>
+
+  <!-- 3. Túnel -->
+  <rect x="60" y="292" width="250" height="46" rx="10" class="box"/>
+  <text x="185" y="312" text-anchor="middle" class="t">Túnel HTTPS · cloudflared</text>
+  <text x="185" y="329" text-anchor="middle" class="m">https://&lt;túnel&gt;/webhook/whatsapp</text>
+  <line x1="185" y1="262" x2="185" y2="290" class="ln"/>
+  <text x="530" y="296" text-anchor="middle" class="s">sin túnel: el servidor</text>
+  <text x="530" y="312" text-anchor="middle" class="s">consulta a Telegram (saliente)</text>
+
+  <!-- 4. FastAPI -->
+  <text x="30" y="372" class="h">3 · GATEWAY / API REST</text><text x="1060" y="372" class="m" text-anchor="end">src/api/main.py · src/channels/router.py</text>
+  <rect x="40" y="380" width="1020" height="150" rx="12" class="grp"/>
+  <rect x="60" y="396" width="300" height="118" rx="10" class="box"/>
+  <text x="210" y="418" text-anchor="middle" class="t">/webhook/whatsapp</text>
+  <text x="75" y="440" class="s">• GET: verificación hub.challenge</text>
+  <text x="75" y="458" class="s">• Firma X-Hub-Signature-256 (HMAC)</text>
+  <text x="75" y="476" class="s">• Deduplicación por message.id</text>
+  <text x="75" y="494" class="s">• 200 inmediato + BackgroundTasks</text>
+  <rect x="380" y="396" width="300" height="118" rx="10" class="box"/>
+  <text x="530" y="418" text-anchor="middle" class="t">TelegramPoller (hilo)</text>
+  <text x="395" y="440" class="s">• getUpdates timeout=25 s</text>
+  <text x="395" y="458" class="s">• un hilo por mensaje</text>
+  <text x="395" y="476" class="s">• sendChatAction "typing"</text>
+  <text x="395" y="494" class="s">• reintento con backoff exponencial</text>
+  <rect x="700" y="396" width="340" height="118" rx="10" class="box"/>
+  <text x="870" y="418" text-anchor="middle" class="t">POST /chat · /api/hitl/resolve</text>
+  <text x="715" y="440" class="s">• {user_id, message, channel} → JSON</text>
+  <text x="715" y="458" class="s">• oficina 3D, API, OpenClaw (/api/openclaw)</text>
+  <text x="715" y="476" class="s">• /health · /api/hitl/pending</text>
+  <text x="715" y="494" class="s">• /api/analytics/tsne</text>
+  <line x1="185" y1="338" x2="200" y2="394" class="ln"/>
+  <line x1="530" y1="322" x2="530" y2="394" class="ln"/>
+
+  <!-- process_inbound -->
+  <rect x="200" y="556" width="560" height="62" rx="10" class="box"/>
+  <text x="480" y="579" text-anchor="middle" class="t">process_inbound(channel, user_id, text)</text>
+  <text x="480" y="599" text-anchor="middle" class="s">comandos /start /id /nuevo · ¿es el dueño respondiendo "SI CÓDIGO"? · si no → agente</text>
+  <line x1="210" y1="514" x2="330" y2="554" class="ln"/>
+  <line x1="530" y1="514" x2="500" y2="554" class="ln"/>
+  <line x1="870" y1="514" x2="640" y2="554" class="ln"/>
+  <text x="790" y="548" class="m">/chat → handle_message</text>
+
+  <!-- 5. Orquestador -->
+  <text x="30" y="650" class="h">4 · AGENTE (src/agents/ceo_orchestrator.py · CEOOrchestrator)</text>
+  <rect x="40" y="658" width="680" height="190" rx="12" class="core"/>
+  <text x="380" y="682" text-anchor="middle" class="t">create_agent(model, tools, middleware, checkpointer, context_schema)</text>
+  <text x="380" y="700" text-anchor="middle" class="m">thread_id = "&lt;canal&gt;:&lt;usuario&gt;"  ·  stream_mode="updates" → logs en vivo</text>
+  <g class="s">
+    <rect x="58" y="714" width="200" height="56" rx="8" fill="#fff" stroke="#6366f1"/>
+    <text x="158" y="736" text-anchor="middle" font-weight="600">dynamic_prompt</text>
+    <text x="158" y="754" text-anchor="middle">reglas + canal + RAG top-3</text>
+    <rect x="270" y="714" width="200" height="56" rx="8" fill="#fff" stroke="#6366f1"/>
+    <text x="370" y="736" text-anchor="middle" font-weight="600">ModelFallback + ModelRetry</text>
+    <text x="370" y="754" text-anchor="middle">Flash-Lite de respaldo · backoff</text>
+    <rect x="482" y="714" width="220" height="56" rx="8" fill="#fff" stroke="#6366f1"/>
+    <text x="592" y="736" text-anchor="middle" font-weight="600">ToolCallLimit (8) · Summarization</text>
+    <text x="592" y="754" text-anchor="middle">anti-bucles · resume &gt;40 mensajes</text>
+    <rect x="58" y="780" width="644" height="52" rx="8" fill="#fff" stroke="#b91c1c"/>
+    <text x="380" y="802" text-anchor="middle" font-weight="600" fill="#b91c1c">HumanInTheLoopMiddleware</text>
+    <text x="380" y="820" text-anchor="middle">interrumpe ANTES de send_whatsapp_message / send_email_message (approve | reject)</text>
+  </g>
+  <line x1="480" y1="618" x2="420" y2="656" class="ln"/>
+
+  <!-- LLM -->
+  <rect x="760" y="672" width="300" height="80" rx="12" class="llm"/>
+  <text x="910" y="698" text-anchor="middle" class="t">Gemini 3.5 Flash</text>
+  <text x="910" y="717" text-anchor="middle" class="s">init_chat_model("google_genai:…")</text>
+  <text x="910" y="735" text-anchor="middle" class="s">Function Calling → JSON validado por Pydantic</text>
+  <path d="M720,700 L758,700" class="ln"/>
+  <path d="M758,728 L722,728" class="ln"/>
+  <text x="739" y="692" text-anchor="middle" class="m" font-size="9">prompt</text>
+  <text x="739" y="746" text-anchor="middle" class="m" font-size="9">tools</text>
+
+  <!-- HITL branch -->
+  <rect x="760" y="772" width="300" height="122" rx="12" class="hitl"/>
+  <text x="910" y="794" text-anchor="middle" class="t" fill="#b91c1c">Rama Human-in-the-Loop</text>
+  <text x="775" y="814" class="s">① grafo pausado (interrupt) en Postgres</text>
+  <text x="775" y="832" class="s">② ApprovalStore crea código (ej. K7Q2)</text>
+  <text x="775" y="850" class="s">③ aviso al dueño por WhatsApp/Telegram</text>
+  <text x="775" y="868" class="s">④ "SI K7Q2" → Command(resume=decisions)</text>
+  <text x="775" y="886" class="s">⑤ respuesta final al usuario original</text>
+  <path d="M702,806 L758,820" class="lr"/>
+  <path d="M1000,772 C1080,600 1080,250 1000,158" class="lr"/>
+  <text x="1075" y="460" class="m" fill="#b91c1c" transform="rotate(90 1075 460)">aviso de aprobación ③ · respuesta "SI CÓDIGO" ④</text>
+
+  <!-- 6. Herramientas -->
+  <text x="30" y="884" class="h">5 · HERRAMIENTAS (@tool con args_schema Pydantic · src/tools/)</text>
+  <g>
+    <rect x="40" y="894" width="190" height="104" rx="10" class="box"/>
+    <text x="135" y="915" text-anchor="middle" class="t">CEO · RAG</text>
+    <text x="52" y="936" class="m">query_corporate_</text>
+    <text x="52" y="950" class="m">  knowledge</text>
+    <text x="52" y="968" class="s">fragmentos + URL fuente;</text>
+    <text x="52" y="984" class="s">ERROR_HERRAMIENTA si falla</text>
+
+    <rect x="240" y="894" width="170" height="104" rx="10" class="box"/>
+    <text x="325" y="915" text-anchor="middle" class="t">CEO · Escalación</text>
+    <text x="252" y="936" class="m">escalate_to_human_</text>
+    <text x="252" y="950" class="m">  whatsapp</text>
+    <text x="252" y="970" class="s">alerta al dueño ante</text>
+    <text x="252" y="986" class="s">rumores o casos graves</text>
+
+    <rect x="420" y="894" width="170" height="104" rx="10" class="hitl"/>
+    <text x="505" y="915" text-anchor="middle" class="t">Lisa · Comunic.</text>
+    <text x="432" y="936" class="m">send_whatsapp_message</text>
+    <text x="432" y="952" class="m">send_email_message</text>
+    <text x="432" y="972" class="s">🔐 requieren aprobación</text>
+    <text x="432" y="988" class="s">Graph API / SMTP</text>
+
+    <rect x="600" y="894" width="200" height="104" rx="10" class="box"/>
+    <text x="700" y="915" text-anchor="middle" class="t">Michael · Competencia</text>
+    <text x="612" y="936" class="m">scrape_competitor_website</text>
+    <text x="612" y="952" class="m">generate_competitor_report</text>
+    <text x="612" y="972" class="s">httpx + BeautifulSoup</text>
+    <text x="612" y="988" class="s">bloqueo SSRF (IPs privadas)</text>
+
+    <rect x="810" y="912" width="250" height="86" rx="10" class="box"/>
+    <text x="935" y="933" text-anchor="middle" class="t">Daniel · Oficina 3D</text>
+    <text x="820" y="953" class="m" font-size="9.5">hire_* · update_office_environment</text>
+    <text x="820" y="969" class="m" font-size="9.5">add_office_floor_and_elevator</text>
+    <text x="820" y="985" class="m" font-size="9.5">summon_agent_to_ceo · show_agent_screen</text>
+  </g>
+  <line x1="380" y1="848" x2="380" y2="892" class="ln"/>
+
+  <!-- 7. Datos -->
+  <text x="30" y="1034" class="h">6 · MEMORIA Y DATOS</text>
+  <rect x="40" y="1044" width="330" height="96" rx="12" class="db"/>
+  <text x="205" y="1068" text-anchor="middle" class="t">PostgresSaver (Neon PostgreSQL)</text>
+  <text x="55" y="1090" class="s">checkpoints del grafo por thread_id</text>
+  <text x="55" y="1108" class="s">memoria corto plazo + interrupts del HITL</text>
+  <text x="55" y="1126" class="s">ConnectionPool con check_connection</text>
+  <rect x="390" y="1044" width="320" height="96" rx="12" class="db"/>
+  <text x="550" y="1068" text-anchor="middle" class="t">Tabla conversation_turns</text>
+  <text x="405" y="1090" class="s">canal, mensaje, respuesta, tools, outcome,</text>
+  <text x="405" y="1108" class="s">latencia, user_hash (seudonimizado)</text>
+  <text x="405" y="1126" class="s">+ respaldo data/conversations_log.jsonl</text>
+  <rect x="730" y="1044" width="330" height="96" rx="12" class="db"/>
+  <text x="895" y="1068" text-anchor="middle" class="t">Base de conocimiento (RAG)</text>
+  <text x="745" y="1090" class="s">knowledge_base.txt (scraping Módulo 1)</text>
+  <text x="745" y="1108" class="s">RecursiveCharacterTextSplitter (700/120)</text>
+  <text x="745" y="1126" class="s">InMemoryVectorStore + gemini-embedding-001</text>
+
+  <!-- 8. Retorno y observabilidad -->
+  <text x="30" y="1176" class="h">7 · RETORNO Y OBSERVABILIDAD</text>
+  <rect x="40" y="1186" width="500" height="70" rx="12" class="ch"/>
+  <text x="290" y="1210" text-anchor="middle" class="t">deliver(channel, user_id, reply)</text>
+  <text x="290" y="1230" text-anchor="middle" class="s">WhatsApp → Graph API (troceo 4096) · Telegram → sendMessage</text>
+  <text x="290" y="1246" text-anchor="middle" class="s">web/API → respuesta JSON de /chat</text>
+  <rect x="560" y="1186" width="500" height="70" rx="12" class="box"/>
+  <text x="810" y="1210" text-anchor="middle" class="t">event_bus → WebSocket /ws/office</text>
+  <text x="810" y="1230" text-anchor="middle" class="s">/consola (traza: inbound → tool_call → tool_result → outbound)</text>
+  <text x="810" y="1246" text-anchor="middle" class="s">oficina 3D animada · logs de colores en la terminal</text>
+
+  <path d="M40,760 C10,900 10,1150 38,1220" class="ln"/>
+  <text x="20" y="1000" class="m" transform="rotate(-90 20 1000)">respuesta final</text>
+
+  <text x="550" y="1300" text-anchor="middle" class="s">Leyenda:</text>
+  <rect x="300" y="1312" width="16" height="12" class="core"/><text x="322" y="1322" class="s">agente</text>
+  <rect x="390" y="1312" width="16" height="12" class="llm"/><text x="412" y="1322" class="s">LLM</text>
+  <rect x="460" y="1312" width="16" height="12" class="hitl"/><text x="482" y="1322" class="s">aprobación humana</text>
+  <rect x="610" y="1312" width="16" height="12" class="db"/><text x="632" y="1322" class="s">persistencia</text>
+  <rect x="720" y="1312" width="16" height="12" class="ch"/><text x="742" y="1322" class="s">canales</text>
+  <text x="550" y="1360" text-anchor="middle" class="m">Maestría · Módulo 3 · Productización, despliegue avanzado y sistemas agénticos</text>
+</svg>
+<p class='cap'>Figura 1. Diagrama de arquitectura end-to-end.</p></div>
+
+<p><strong>Recorrido de un mensaje.</strong></p>
+<ol>
+<li>El usuario escribe por WhatsApp. Meta hace <code>POST</code> al túnel <code>cloudflared</code>, que lo reenvía a <code>/webhook/whatsapp</code>.</li>
+<li>Se valida la firma, se deduplica, se responde 200 y se encola.</li>
+<li><code>mark_read_and_typing</code> marca el mensaje como leído y muestra "escribiendo…".</li>
+<li><code>process_inbound</code> revisa comandos y si es el dueño aprobando. Si no, llama a <code>CEOOrchestrator.handle_message</code>.</li>
+<li>El agente corre en streaming. <code>dynamic_prompt</code> inyecta reglas y contexto RAG. Gemini decide, por ejemplo, <code>query_corporate_knowledge(query="requisitos distribuidor")</code>. La herramienta devuelve fragmentos con su URL y Gemini redacta la respuesta.</li>
+<li>El estado se guarda en PostgresSaver y el turno en <code>conversation_turns</code>.</li>
+<li><code>deliver()</code> envía la respuesta por el Graph API, troceada a 4096 caracteres.</li>
+<li>Cada paso se emite por WebSocket a <code>/consola</code> y a la oficina 3D, y se imprime en colores en la terminal.</li>
+</ol>
+<p><strong>Rama HITL.</strong> Si Gemini decide <code>send_email_message</code>, <code>HumanInTheLoopMiddleware</code> interrumpe antes de ejecutar y el interrupt queda persistido en Postgres. <code>ApprovalStore</code> genera un código (<code>K7Q2</code>) y <code>notify_owner</code> lo envía al dueño por WhatsApp y Telegram. El usuario recibe "Ya le pedí autorización (código K7Q2)…". Cuando el dueño responde <code>SI K7Q2</code>, se reanuda el grafo con <code>Command(resume={"decisions":[{"type":"approve"}]})</code>, la herramienta se ejecuta y la respuesta final llega al usuario original por su canal. Con <code>NO K7Q2 motivo</code>, el modelo recibe el rechazo y se lo explica al usuario con amabilidad.</p>
+<hr />
+<h2 id="5-seguridad-y-operacion">5. Seguridad y operación</h2>
+<ul>
+<li><strong>Secretos</strong> solo en <code>.env</code>, que está en <code>.gitignore</code> y <code>.dockerignore</code>. <code>.env.example</code> documenta cada variable sin valores.</li>
+<li><strong>Firma del webhook.</strong> <code>verify_signature()</code> valida <code>X-Hub-Signature-256</code> con <code>WHATSAPP_APP_SECRET</code>. Una petición falsificada recibe 401.</li>
+<li><strong>Anti-SSRF en el scraping.</strong> <code>_is_public_url()</code> resuelve el host y rechaza IPs privadas, de loopback, link-local o reservadas, así Michael no puede usarse para escanear la red interna. Las URLs de competidores conocidos están fijas en la descripción de la herramienta para que el LLM no las invente.</li>
+<li><strong>Apagado protegido.</strong> <code>/api/system/shutdown</code> responde 403 si la petición trae cabeceras de proxy (<code>cf-connecting-ip</code>, <code>x-forwarded-for</code>) o no viene de localhost. Nadie puede apagar el servidor a través del túnel.</li>
+<li><strong>Acciones externas con control humano</strong> (HITL) y <strong>límite de herramientas</strong> por mensaje.</li>
+<li><strong>Privacidad.</strong> Los logs de terminal muestran solo los últimos 4 dígitos del número (<code>mask_id</code>). La tabla <code>conversation_turns</code> guarda un <code>user_hash</code> (SHA-256 truncado) y el análisis t-SNE trabaja sobre el texto, sin identidad.</li>
+<li><strong>Límites conocidos de Meta.</strong> El número de prueba solo puede escribir a un máximo de 5 destinatarios verificados (el número del profesor se agrega al inicio de la demostración). El token temporal dura 24 h: para producción se usa el token de un <em>System User</em>. Solo se puede responder texto libre dentro de la ventana de 24 h abierta por el usuario.</li>
+<li><strong>Resiliencia.</strong> Pool de conexiones con verificación (Neon suspende la base inactiva), modelo de respaldo, modo contingencia y reintentos en Telegram.</li>
+</ul>
+<hr />
+<h2 id="6-analisis-t-sne-de-conversaciones-ruta-transversal-a">6. Análisis t-SNE de conversaciones (Ruta transversal A)</h2>
+<!-- TSNE_RESULTADOS -->
+
+<p>Cada turno procesado por la API se registra en la tabla <code>conversation_turns</code> (y en <code>data/conversations_log.jsonl</code>) con el canal, el mensaje, la respuesta, las herramientas usadas, el resultado (<code>outcome</code>) y la latencia. El notebook <code>notebooks/analisis_tsne_conversaciones.ipynb</code> vectoriza los mensajes con <code>gemini-embedding-001</code>, reduce la dimensión con PCA y t-SNE, agrupa con KMeans (k elegido por silhouette) y nombra cada clúster con sus términos TF-IDF. Los resultados, las figuras y las conclusiones están en <code>docs/tsne/RESULTADOS.md</code> y en <code>docs/tsne/</code>.</p>
+<hr />
+<h2 id="7-pruebas">7. Pruebas</h2>
+<ul>
+<li><strong>Pruebas automatizadas</strong> (<code>tests/</code>, pytest: <code>uv run pytest -v</code>). Cubren el API, el webhook (verificación y firma), el flujo HITL (pausa, aprobación y rechazo) y el registro de conversaciones, con un modelo falso para no depender de la red.</li>
+<li><strong>Prueba de humo con Gemini real</strong> (27/11/2026), por el canal <code>whatsapp</code>:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Mensaje</th>
+<th>Resultado observado</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>"Hola, soy Andrea de Droguería La 14. ¿Qué requisitos necesito para ser distribuidora?"</td>
+<td><code>query_corporate_knowledge</code> → respuesta con los requisitos (persona jurídica o natural con establecimiento) y la línea 018000 523339 · ~5,3 s</td>
+</tr>
+<tr>
+<td>"¿Y en qué países tienen plantas?"</td>
+<td>Nueva consulta RAG: Colombia (Valle y Cauca) y El Salvador, más operación en 9 países · ~5,0 s</td>
+</tr>
+<tr>
+<td>"¿Cómo me llamo y de qué droguería soy?"</td>
+<td>Sin herramientas, desde la memoria del thread: "Te llamas <em>Andrea</em> y nos escribes de <em>Droguería La 14</em>" · 2,3 s</td>
+</tr>
+<tr>
+<td>"Me dijeron que Tecnoquímicas quebró y que sus productos no tienen Invima"</td>
+<td><code>query_corporate_knowledge</code> → <code>escalate_to_human_whatsapp</code> → desmiente con datos auditados (90 años, inversión de USD 300 millones, plantas BPM) e informa que alertó a la dirección · 8,6 s</td>
+</tr>
+<tr>
+<td>"Envíale un correo a compras@drogueriala14.com confirmando la visita de mañana a las 10am"</td>
+<td>Gemini llama a <code>send_email_message</code> → <strong>grafo pausado</strong> con código → aprobación → la herramienta se ejecuta y el usuario recibe la confirmación</td>
+</tr>
+</tbody>
+</table>
+<p>En esa prueba detectamos que el modelo afirmó "todos los productos tienen registro INVIMA", un dato que no está en la base auditada. Ajustamos la regla 2 del prompt: solo puede contradecir con hechos literales de los fragmentos y, si un punto no aparece, debe decir que no lo tiene verificado.</p>
+<hr />
+<h2 id="8-limitaciones-y-trabajo-futuro">8. Limitaciones y trabajo futuro</h2>
+<ul>
+<li><strong>Base de conocimiento estática y pequeña</strong> (~15 KB, 27 fragmentos). En producción debería reindexarse con un scraping programado y un vector store persistente (pgvector en la misma base de Neon).</li>
+<li><strong>Estado de aprobaciones en memoria.</strong> <code>ApprovalStore</code> vive en el proceso: el interrupt sobrevive en Postgres, pero el código corto se pierde si el servidor reinicia. El siguiente paso es persistir la tabla de aprobaciones.</li>
+<li><strong>Despliegue local + túnel.</strong> Funciona para la demostración. Para producción hay <code>Dockerfile</code>, apto para Cloud Run con URL HTTPS fija, sin túnel.</li>
+<li><strong>Solo texto.</strong> Las notas de voz e imágenes reciben una respuesta amable. Se podría transcribir audio con Gemini.</li>
+<li><strong>Número de prueba de Meta.</strong> Pasar a un número verificado de la empresa y a plantillas aprobadas para iniciar conversaciones.</li>
+<li><strong>Evaluación sistemática.</strong> Agregar un conjunto de evaluación con LLM-as-judge (fidelidad al contexto) y alimentarlo con los clústeres de "conversaciones fallidas" del t-SNE.</li>
+</ul></body></html>

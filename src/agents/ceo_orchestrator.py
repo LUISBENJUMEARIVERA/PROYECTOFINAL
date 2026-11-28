@@ -230,13 +230,15 @@ class CEOOrchestrator:
         self._build_agent()
 
     # ------------------------------------------------------------------ build
-    def _build_agent(self) -> None:
+    def _build_agent(self, model_override: Any = None) -> None:
+        """Crea el agente. `model_override` permite inyectar un modelo falso en las pruebas."""
         provider = settings.llm_model.split(":", 1)[0]
-        if provider == "google_genai" and not settings.google_key:
+        if model_override is None and provider == "google_genai" and not settings.google_key:
             log_warn("Falta GOOGLE_API_KEY/GEMINI_API_KEY: el bot arranca en MODO CONTINGENCIA (sin LLM).")
+            self._agent = None
             return
         try:
-            model = _build_model(settings.llm_model)
+            model = model_override or _build_model(settings.llm_model)
             middleware: list[Any] = [
                 ceo_dynamic_prompt,
                 # Reintenta errores transitorios del proveedor (429, 503) con backoff exponencial.
@@ -253,7 +255,7 @@ class CEOOrchestrator:
                     description_prefix="Aprobación del dueño requerida",
                 ),
             ]
-            if settings.llm_fallback_model and settings.llm_fallback_model != settings.llm_model:
+            if model_override is None and settings.llm_fallback_model and settings.llm_fallback_model != settings.llm_model:
                 middleware.insert(1, ModelFallbackMiddleware(_build_model(settings.llm_fallback_model)))
             self._agent = create_agent(
                 model=model,
@@ -352,6 +354,8 @@ class CEOOrchestrator:
         config = {"configurable": {"thread_id": thread_id}}
         traces: dict[str, ToolCallTrace] = {}
         t_step = time.perf_counter()
+        # Al reanudar tras el HITL, LangGraph reemite la decisión ya tomada: se rotula como reanudación.
+        resuming = isinstance(payload, Command)
         for update in self._agent.stream(payload, config=config, context=ctx, stream_mode="updates"):
             for node, data in update.items():
                 if node == "__interrupt__" or not isinstance(data, dict):
@@ -359,11 +363,15 @@ class CEOOrchestrator:
                 for msg in data.get("messages", []) or []:
                     if isinstance(msg, AIMessage) and msg.tool_calls:
                         for tc in msg.tool_calls:
-                            log_llm_decision(self.model_name, tc["name"], tc.get("args", {}))
+                            if resuming:
+                                log_hitl(f"Reanudando el grafo: ejecutar {tc['name']} según la decisión del dueño")
+                            else:
+                                log_llm_decision(self.model_name, tc["name"], tc.get("args", {}))
                             traces[tc["id"]] = ToolCallTrace(name=tc["name"], args=tc.get("args", {}), status="pending_approval" if tc["name"] in HITL_TOOLS else "ok")
                             agent = TOOL_OWNER.get(tc["name"])
                             if agent:
                                 event_bus.record_reasoning(agent, "TOOL CALL", f"{tc['name']}({tc.get('args', {})})")
+                        resuming = False  # decisiones posteriores sí son nuevas
                     elif isinstance(msg, AIMessage):
                         log_llm_answer(self.model_name, int((time.perf_counter() - t_step) * 1000))
                     elif isinstance(msg, ToolMessage):

@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Consola del agente · TQ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #121821; --panel-2: #18202b; --line: #243042;
+    --text: #e6edf3; --muted: #8b98a8; --dim: #5b6778;
+    --in: #38bdf8; --out: #34d399; --llm: #c084fc; --tool: #fbbf24; --hitl: #f87171; --warn: #fb923c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.45 Inter, system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 16px; font-weight: 700; margin: 0; letter-spacing: .2px; }
+  h1 small { color: var(--muted); font-weight: 500; margin-left: 6px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  .chip { font: 500 12px Inter; padding: 4px 10px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .chip.ok b { color: var(--out); } .chip.bad b { color: var(--hitl); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); display: inline-block; margin-right: 6px; }
+  .dot.live { background: var(--out); box-shadow: 0 0 0 4px rgba(52,211,153,.15); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; height: calc(100% - 58px); }
+  #feed { overflow-y: auto; padding: 18px 20px 40px; }
+  aside { border-left: 1px solid var(--line); padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+  .turn { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+  .turn-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+  .badge { font: 600 11px Inter; text-transform: uppercase; letter-spacing: .6px; padding: 2px 8px; border-radius: 6px; }
+  .b-whatsapp { background: rgba(52,211,153,.15); color: var(--out); }
+  .b-telegram { background: rgba(56,189,248,.15); color: var(--in); }
+  .b-web_3d, .b-api, .b-openclaw { background: rgba(192,132,252,.15); color: var(--llm); }
+  .who { color: var(--muted); font-size: 12px; }
+  .lat { margin-left: auto; font: 500 12px 'JetBrains Mono', monospace; color: var(--muted); }
+  .steps { padding: 6px 14px 12px; }
+  .step { display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 10px; padding: 7px 0; border-bottom: 1px dashed #1d2633; }
+  .step:last-child { border-bottom: 0; }
+  .tag { font: 600 11px 'JetBrains Mono', monospace; padding-top: 2px; }
+  .t-in { color: var(--in); } .t-out { color: var(--out); } .t-llm { color: var(--llm); } .t-tool { color: var(--tool); } .t-hitl { color: var(--hitl); } .t-warn { color: var(--warn); }
+  .body { min-width: 0; overflow-wrap: anywhere; }
+  .msg { white-space: pre-wrap; }
+  code, pre { font: 12.5px/1.5 'JetBrains Mono', monospace; }
+  pre { margin: 6px 0 0; padding: 8px 10px; background: #0d131b; border: 1px solid var(--line); border-radius: 8px; white-space: pre-wrap; color: #cbd5e1; max-height: 180px; overflow: auto; }
+  .fn { color: var(--tool); font-weight: 500; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat .v { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .k { color: var(--muted); font-size: 12px; }
+  .approval { background: var(--panel); border: 1px solid rgba(248,113,113,.45); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .approval .code { font: 700 15px 'JetBrains Mono', monospace; color: var(--hitl); }
+  .approval pre { max-height: 140px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  button { flex: 1; font: 600 13px Inter; border: 0; border-radius: 8px; padding: 9px; cursor: pointer; }
+  .approve { background: var(--out); color: #052e1c; } .reject { background: #2a3442; color: var(--text); }
+  button:focus-visible { outline: 2px solid var(--in); outline-offset: 2px; }
+  .empty { color: var(--dim); font-size: 13px; }
+  .legend div { display: flex; gap: 8px; font-size: 12px; color: var(--muted); padding: 2px 0; }
+  @media (max-width: 860px) {
+    main { grid-template-columns: 1fr; height: auto; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    .step { grid-template-columns: 1fr; gap: 2px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="dot" id="ws-dot"></span>Consola del agente <small>Tecnoquímicas · tras bambalinas</small></h1>
+  <div class="chips" id="chips"></div>
+</header>
+<main>
+  <section id="feed" aria-live="polite"><p class="empty" id="empty">Esperando mensajes… Escríbele al bot por WhatsApp o Telegram.</p></section>
+  <aside>
+    <div>
+      <h2>Aprobaciones pendientes</h2>
+      <div id="approvals"><p class="empty">Ninguna.</p></div>
+    </div>
+    <div>
+      <h2>Sesión</h2>
+      <div class="stats">
+        <div class="stat"><div class="v" id="s-msgs">0</div><div class="k">mensajes</div></div>
+        <div class="stat"><div class="v" id="s-lat">–</div><div class="k">latencia media</div></div>
+        <div class="stat"><div class="v" id="s-tools">0</div><div class="k">tool calls</div></div>
+        <div class="stat"><div class="v" id="s-hitl">0</div><div class="k">pausas HITL</div></div>
+      </div>
+    </div>
+    <div class="legend">
+      <h2>Leyenda</h2>
+      <div><span class="tag t-in">IN</span>mensaje del usuario (canal)</div>
+      <div><span class="tag t-llm">LLM</span>decisión de Function Calling</div>
+      <div><span class="tag t-tool">TOOL</span>herramienta ejecutada</div>
+      <div><span class="tag t-hitl">HITL</span>pausa / decisión humana</div>
+      <div><span class="tag t-out">OUT</span>respuesta enviada</div>
+    </div>
+  </aside>
+</main>
+<script>
+  const feed = document.getElementById('feed');
+  const stats = { msgs: 0, lat: [], tools: 0, hitl: 0 };
+  let current = null;
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const time = (iso) => new Date(iso).toLocaleTimeString('es-CO', { hour12: false });
+
+  function newTurn(t) {
+    document.getElementById('empty')?.remove();
+    const el = document.createElement('div');
+    el.className = 'turn';
+    el.innerHTML = `<div class="turn-head"><span class="badge b-${esc(t.channel)}">${esc(t.channel)}</span>
+      <span class="who">${esc(t.user)} · ${time(t.ts)}</span><span class="lat">procesando…</span></div><div class="steps"></div>`;
+    feed.appendChild(el);
+    current = el;
+    return el;
+  }
+
+  function addStep(cls, label, html) {
+    if (!current) newTurn({ channel: 'sistema', user: '', ts: new Date().toISOString() });
+    const s = document.createElement('div');
+    s.className = 'step';
+    s.innerHTML = `<div class="tag ${cls}">${label}</div><div class="body">${html}</div>`;
+    current.querySelector('.steps').appendChild(s);
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  function renderStats() {
+    document.getElementById('s-msgs').textContent = stats.msgs;
+    document.getElementById('s-tools').textContent = stats.tools;
+    document.getElementById('s-hitl').textContent = stats.hitl;
+    const avg = stats.lat.length ? stats.lat.reduce((a, b) => a + b, 0) / stats.lat.length : null;
+    document.getElementById('s-lat').textContent = avg ? `${(avg / 1000).toFixed(1)} s` : '–';
+  }
+
+  function onTrace(t) {
+    switch (t.kind) {
+      case 'inbound':
+        stats.msgs++; newTurn(t);
+        addStep('t-in', 'IN', `<div class="msg">${esc(t.text)}</div>`); break;
+      case 'tool_call':
+        stats.tools++;
+        addStep('t-llm', 'LLM', `${esc(t.model)} decidió llamar <span class="fn">${esc(t.tool)}</span><pre>${esc(JSON.stringify(t.args, null, 2))}</pre>`); break;
+      case 'tool_result':
+        addStep('t-tool', t.ok ? 'TOOL ✓' : 'TOOL ✗', `<span class="fn">${esc(t.tool)}</span><pre>${esc(t.result)}</pre>`); break;
+      case 'hitl':
+        if (String(t.message).startsWith('Grafo pausado')) stats.hitl++;
+        addStep('t-hitl', 'HITL', esc(t.message)); refreshApprovals(); break;
+      case 'warning':
+        addStep('t-warn', 'WARN', esc(t.message)); break;
+      case 'outbound':
+        stats.lat.push(t.latency_ms);
+        addStep('t-out', 'OUT', `<div class="msg">${esc(t.text)}</div>`);
+        if (current) current.querySelector('.lat').textContent = `${(t.latency_ms / 1000).toFixed(1)} s`;
+        break;
+    }
+    renderStats();
+  }
+
+  async function refreshApprovals() {
+    const box = document.getElementById('approvals');
+    try {
+      const items = Object.values(await (await fetch('/api/hitl/pending')).json());
+      if (!items.length) { box.innerHTML = '<p class="empty">Ninguna.</p>'; return; }
+      box.innerHTML = items.map((a) => `<div class="approval">
+        <div class="code">${esc(a.code)}</div><div class="who">${esc(a.channel)} · ${esc(a.user_id)}</div>
+        <pre>${esc(a.actions.map((x) => `${x.name}\n${JSON.stringify(x.args, null, 2)}`).join('\n\n'))}</pre>
+        <div class="row"><button class="approve" data-code="${esc(a.code)}" data-d="approve">Aprobar</button>
+        <button class="reject" data-code="${esc(a.code)}" data-d="reject">Rechazar</button></div></div>`).join('');
+    } catch (_) { /* el servidor se está reiniciando */ }
+  }
+
+  document.getElementById('approvals').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-code]');
+    if (!b) return;
+    b.disabled = true;
+    await fetch('/api/hitl/resolve', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: b.dataset.code, decision: b.dataset.d, human_message: b.dataset.d === 'reject' ? 'Rechazado desde la consola' : '' }) });
+    refreshApprovals();
+  });
+
+  async function refreshHealth() {
+    try {
+      const h = await (await fetch('/health')).json();
+      const chip = (k, v, good) => `<span class="chip ${good === undefined ? '' : good ? 'ok' : 'bad'}">${k} <b>${esc(v)}</b></span>`;
+      document.getElementById('chips').innerHTML = [
+        chip('LLM', h.llm, !String(h.llm).includes('CONTINGENCIA')),
+        chip('Memoria', h.memory, h.memory === 'PostgresSaver'),
+        chip('RAG', `${h.rag_chunks} frag · ${h.embeddings}`),
+        chip('WhatsApp', h.whatsapp, String(h.whatsapp).startsWith('LIVE')),
+        chip('Telegram', h.telegram, String(h.telegram).startsWith('LIVE')),
+      ].join('');
+    } catch (_) {}
+  }
+
+  function connect() {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/office`);
+    const dot = document.getElementById('ws-dot');
+    ws.onopen = () => dot.classList.add('live');
+    ws.onclose = () => { dot.classList.remove('live'); setTimeout(connect, 1500); };
+    ws.onmessage = (e) => { const ev = JSON.parse(e.data); if (ev.action === 'trace') onTrace(ev.payload); };
+  }
+
+  connect(); refreshHealth(); refreshApprovals();
+  setInterval(refreshHealth, 15000);
+</script>
+</body>
+</html>
