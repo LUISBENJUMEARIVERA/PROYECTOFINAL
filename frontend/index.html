@@ -1346,6 +1346,17 @@
       ws = new WebSocket(`${WS_BASE}/ws/office`);
       ws.onmessage = (msg) => {
         const ev = JSON.parse(msg.data);
+        // Foto en vivo pedida por el agente (herramienta send_office_photo): captura el cuadro actual.
+        if (ev.action === 'capture_snapshot') {
+          try {
+            renderer.render(scene, camera);
+            const dataUrl = renderer.domElement.toDataURL('image/jpeg', 0.88);
+            fetch(`${API_BASE}/api/office/snapshot`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: ev.payload.id, data_url: dataUrl }) });
+            appendChatMsg('event', '📸 El CEO tomó una foto de la oficina y la envió por el chat.');
+          } catch (e) { console.warn('snapshot', e); }
+          return;
+        }
         // La traza técnica (canal → LLM → herramienta) se muestra en /consola, no en el chat de la oficina.
         if (ev.action === 'trace') {
           const t = ev.payload || {};

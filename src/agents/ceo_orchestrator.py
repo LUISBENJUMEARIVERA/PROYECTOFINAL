@@ -67,6 +67,7 @@ from src.tools.daniel_hr import (
 from src.tools.lisa_comms import send_email_message, send_whatsapp_message
 from src.tools.lisa_social import publish_instagram_post
 from src.tools.capability_requests import request_new_capability
+from src.tools.office_photo import send_office_photo
 from src.tools.michael_scraper import generate_competitor_report, scrape_competitor_website
 from src.tools.office_tools import send_agents_to_work, show_agent_screen, summon_agent_to_ceo
 
@@ -82,6 +83,7 @@ CEO_TOOLS = [
     summon_agent_to_ceo,
     send_agents_to_work,
     show_agent_screen,
+    send_office_photo,
     hire_specialized_agent,
     hire_department_team,
     update_office_environment,

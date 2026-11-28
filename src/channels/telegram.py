@@ -51,6 +51,21 @@ def send_message(chat_id: str, text: str) -> dict[str, Any]:
     return record
 
 
+def send_photo(chat_id: str, image: bytes, caption: str = "") -> dict[str, Any]:
+    if not settings.telegram_live:
+        return {"status": "sent_simulated"}
+    try:
+        resp = httpx.post(
+            _API.format(token=settings.telegram_bot_token, method="sendPhoto"),
+            data={"chat_id": chat_id, "caption": caption[:1000]},
+            files={"photo": ("oficina.jpg", image, "image/jpeg")},
+            timeout=30,
+        )
+        return {"status": "sent_live" if resp.json().get("ok") else "error", "error": resp.text[:200]}
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error": str(exc)}
+
+
 def send_typing(chat_id: str) -> None:
     if not settings.telegram_live:
         return

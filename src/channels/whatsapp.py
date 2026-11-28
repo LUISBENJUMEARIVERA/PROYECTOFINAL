@@ -97,6 +97,35 @@ def download_media(media_id: str) -> tuple[bytes, str]:
     return resp.content, meta.get("mime_type", "audio/ogg")
 
 
+def send_image(to: str, image: bytes, caption: str = "", mime_type: str = "image/jpeg") -> dict[str, Any]:
+    """Sube una imagen a Meta y la envía con pie de foto."""
+    record: dict[str, Any] = {"to": to, "body": f"[foto] {caption}", "status": "sent_simulated"}
+    if not settings.whatsapp_live:
+        return record
+    try:
+        up = httpx.post(
+            _graph_url("media"),
+            headers={"Authorization": f"Bearer {settings.whatsapp_api_token}"},
+            data={"messaging_product": "whatsapp", "type": mime_type},
+            files={"file": ("oficina.jpg", image, mime_type)},
+            timeout=30,
+        )
+        up.raise_for_status()
+        resp = httpx.post(
+            _graph_url("messages"),
+            headers=_headers(),
+            json={"messaging_product": "whatsapp", "to": normalize_phone(to), "type": "image",
+                  "image": {"id": up.json()["id"], "caption": caption[:1000]}},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        record["status"] = "sent_live"
+    except Exception as exc:  # noqa: BLE001
+        record["status"] = "error"
+        record["error"] = str(exc)[:200]
+    return record
+
+
 def send_audio(to: str, audio: bytes, mime_type: str = "audio/mpeg") -> dict[str, Any]:
     """Sube un audio a Meta y lo envía (la respuesta hablada del CEO)."""
     record: dict[str, Any] = {"to": to, "body": "[nota de voz]", "status": "sent_simulated"}

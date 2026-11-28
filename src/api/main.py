@@ -107,6 +107,21 @@ async def serve_media(name: str):
     return FileResponse(path, media_type="image/jpeg")
 
 
+class SnapshotUpload(BaseModel):
+    id: str = Field(..., max_length=20)
+    data_url: str = Field(..., max_length=8_000_000)
+
+
+@app.post("/api/office/snapshot", include_in_schema=False)
+async def upload_snapshot(req: SnapshotUpload, request: Request):
+    """La pestaña de la oficina 3D sube aquí la captura pedida por la herramienta send_office_photo."""
+    if any(h in request.headers for h in ("cf-connecting-ip", "x-forwarded-for")):
+        raise HTTPException(status_code=403)  # solo el navegador local puede subir capturas
+    from src.tools.office_photo import receive_snapshot
+
+    return {"ok": receive_snapshot(req.id, req.data_url)}
+
+
 @app.get("/health")
 async def health_check():
     return {"status": "ok" if ceo_orchestrator.ready else "degraded", **_status()}

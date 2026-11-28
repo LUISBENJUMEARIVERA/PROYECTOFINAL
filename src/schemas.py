@@ -166,6 +166,7 @@ class AgentVisualEvent(BaseModel):
         "trace",
         "hitl_request",
         "hitl_resolved",
+        "capture_snapshot",
     ]
     detail: str = ""
     payload: dict = Field(default_factory=dict)
